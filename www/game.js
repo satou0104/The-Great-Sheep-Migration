@@ -1,958 +1,949 @@
-const canvas = document.getElementById("gameCanvas");
-const ctx = canvas.getContext("2d");
-const overlay = document.getElementById("overlay");
-const mainScreen = document.getElementById("mainScreen");
-const stageScreen = document.getElementById("stageScreen");
-const howToScreen = document.getElementById("howToScreen");
-const resultScreen = document.getElementById("resultScreen");
-const menuStartButton = document.getElementById("menuStartButton");
-const howToButton = document.getElementById("howToButton");
-const stageBackButton = document.getElementById("stageBackButton");
-const howToBackButton = document.getElementById("howToBackButton");
-const stageGrid = document.getElementById("stageGrid");
-const stageLabel = document.getElementById("stageLabel");
-const stageSelectButton = document.getElementById("stageSelectButton");
-const resultKicker = document.getElementById("resultKicker");
-const resultTitle = document.getElementById("resultTitle");
-const resultMessage = document.getElementById("resultMessage");
-const nextStageButton = document.getElementById("nextStageButton");
-const retryButton = document.getElementById("retryButton");
-const resultStageButton = document.getElementById("resultStageButton");
-const resetButton = document.getElementById("resetButton");
-const playButton = document.getElementById("playButton");
-const speedButton = document.getElementById("speedButton");
-const inkProgress = document.getElementById("inkProgress");
-const rescuedText = document.getElementById("rescued");
-const statusText = document.getElementById("statusText");
+"use strict";
 
-const WIDTH = 900;
-const HEIGHT = 560;
-const GROUND_Y = 400;
-const WATERLINE_Y = 434;
-const MAX_BRIDGE_RISE = 280;
-const MAX_WALKABLE_SLOPE = 2.2;
-const BRIDGE_JOINT_TOLERANCE = 18;
-const INK_PER_GAP_WIDTH = 1.5;
-const FAST_FORWARD_SPEED = 1.5;
-let GAP_LEFT = 352;
-let GAP_RIGHT = 592;
-const PERSON_COUNT = 10;
-const GOAL_COUNT = 8;
-const WALK_SPEED = 105;
-const SPAWN_INTERVAL = 1800;
-const DOOR_X = 820;
-const DOOR_ENTRY_X = 800;
-const ENTRY_DURATION = 620;
-const PIXEL_SIZE = 1;
-const stages = [
+// ===== 定数 =====
+const WALK_SPEED    = 90;   // px/sec（論理座標）
+const SPAWN_DELAY   = 500;  // ms
+const PERSON_COUNT  = 10;
+const GOAL_COUNT    = 8;
+const GRAVITY       = 500;
+const LAVA_Y_RATIO  = 0.82; // 論理高さに対するマグマ上端の割合
+const MAX_SLOPE     = 2.5;  // 歩ける最大傾斜
+const MAX_RISE      = 0.55; // 論理高さに対する橋の最高点の割合
+const JOINT_TOL     = 22;   // 橋/地面に接続とみなす距離（論理px）
+const FAST_SPEED    = 2.0;
+const INK_RATIO     = 1.6;  // (GAP幅) × この倍率 = インク上限
+
+// ===== ステージデータ =====
+// ground: [x0, x1, y0, y1] — 論理座標(0〜900 x 0〜560)
+const STAGES = [
   {
-    title: "はじめの谷", theme: "SLOPE", left: 352, right: 592,
-    ground: [
-      [0, 80, 134, 134],
-      [80, 180, 134, 158],
-      [180, 260, 158, 178],
-      [260, 352, 178, 376],
-      [592, 900, 400, 400]
-    ]
+    title: "はじめの谷",  theme: "VALLEY",
+    ground: [[0,260,178,376],[595,900,400,400]],
+    gap: [260, 595]
   },
   {
-    title: "くだり坂", theme: "SLOPE", left: 330, right: 575,
-    ground: [
-      [0, 80, 220, 220],
-      [80, 160, 220, 244],
-      [160, 230, 244, 260],
-      [230, 285, 260, 292],
-      [285, 330, 292, 376],
-      [575, 700, 388, 400],
-      [700, 900, 400, 400]
-    ]
+    title: "くだり坂",    theme: "SLOPE",
+    ground: [[0,80,220,220],[80,330,220,376],[575,900,400,400]],
+    gap: [330, 575]
   },
   {
-    title: "ふたつの穴", theme: "2 HOLES", left: 300, right: 520,
-    ground: [[0, 300, 400, 400], [350, 462, 400, 400], [520, 900, 400, 400]]
+    title: "ふたつの穴",  theme: "2 HOLES",
+    ground: [[0,280,400,400],[340,460,400,400],[520,900,400,400]],
+    gap: [280, 520]
   },
   {
-    title: "三連の谷", theme: "3 HOLES", left: 270, right: 557,
-    ground: [[0, 270, 400, 400], [322, 385, 400, 400], [439, 505, 400, 400], [557, 900, 400, 400]]
+    title: "三連の谷",    theme: "3 HOLES",
+    ground: [[0,260,400,400],[310,380,400,400],[430,500,400,400],[555,900,400,400]],
+    gap: [260, 555]
   },
   {
-    title: "段々くだり", theme: "STEPS", left: 295, right: 660,
-    ground: [[0, 295, 350, 350], [355, 445, 365, 365], [505, 600, 382, 382], [660, 900, 400, 400]]
+    title: "段々くだり",  theme: "STEPS",
+    ground: [[0,290,340,340],[355,445,358,358],[505,600,376,376],[660,900,400,400]],
+    gap: [290, 660]
   },
   {
-    title: "浮島", theme: "ISLAND", left: 290, right: 535,
-    ground: [[0, 290, 400, 400], [365, 460, 376, 376], [535, 900, 400, 400]]
+    title: "浮島",        theme: "ISLAND",
+    ground: [[0,280,400,400],[355,455,376,376],[525,900,400,400]],
+    gap: [280, 525]
   },
   {
-    title: "うねる道", theme: "ROLLING", left: 320, right: 570,
-    ground: [[0, 320, 390, 350], [570, 780, 350, 400], [780, 900, 400, 400]]
+    title: "うねる道",    theme: "ROLLING",
+    ground: [[0,310,390,340],[570,780,340,400],[780,900,400,400]],
+    gap: [310, 570]
   },
   {
-    title: "高台から", theme: "CLIFF", left: 285, right: 530,
-    ground: [[0, 285, 340, 340], [530, 650, 370, 370], [650, 770, 370, 400], [770, 900, 400, 400]]
+    title: "高台から",    theme: "CLIFF",
+    ground: [[0,280,330,330],[530,660,362,362],[660,780,362,400],[780,900,400,400]],
+    gap: [280, 530]
   },
   {
-    title: "谷と小島", theme: "COMBO", left: 260, right: 650,
-    ground: [[0, 260, 350, 370], [318, 390, 370, 370], [450, 510, 385, 385], [570, 650, 385, 400], [650, 900, 400, 400]]
+    title: "谷と小島",    theme: "COMBO",
+    ground: [[0,255,348,368],[312,385,368,368],[445,508,383,383],[568,648,383,400],[648,900,400,400]],
+    gap: [255, 648]
   },
   {
-    title: "ゴツゴツ道", theme: "GAUNTLET", left: 250, right: 620,
-    ground: [[0, 250, 330, 350], [300, 365, 365, 365], [415, 470, 380, 380], [520, 570, 395, 395], [620, 900, 400, 400]]
+    title: "ゴツゴツ道",  theme: "GAUNTLET",
+    ground: [[0,245,328,348],[298,362,362,362],[412,468,378,378],[518,568,394,394],[620,900,400,400]],
+    gap: [245, 620]
   }
 ];
-const savedUnlockedStage = Number(localStorage.getItem("bridgeRescueHighestStage"));
-let highestUnlockedStage = Number.isInteger(savedUnlockedStage)
-  ? Math.min(stages.length, Math.max(1, savedUnlockedStage))
-  : 1;
 
-ctx.imageSmoothingEnabled = false;
+// ===== 論理座標系 =====
+const LW = 900, LH = 560; // 論理幅・高さ
+const DOOR_X     = 845;
+const DOOR_ENTER = 820;
+const GROUND_Y   = 400;
 
-let stageIndex = 0;
-let playing = false;
-let simulationStarted = false;
-let drawing = false;
-let drawPoints = [];
-let bridges = [];
-let bridgeResult = { valid: false, reason: "両岸をつなぐ線を描こう" };
-let inkBudget = 0;
-let inkUsed = 0;
-let inkExhausted = false;
-let people = [];
-let spawned = 0;
-let rescued = 0;
-let gameTime = 0;
-let nextSpawnAt = 0;
-let lastFrameAt = 0;
-let frameId = 0;
-let particles = [];
-let speedMultiplier = 1;
+// ===== 状態 =====
+let canvas, ctx;
+let stageIdx = 0;
+let highestUnlocked = 1;
+let phase = "title"; // title / howto / stages / game / result
 
-const clouds = [
-  { x: 100, y: 90, scale: 1 },
-  { x: 700, y: 145, scale: 0.8 },
-  { x: 440, y: 63, scale: 0.58 }
-];
+// ゲーム内状態
+let bridges    = [];
+let drawPts    = [];
+let isDrawing  = false;
+let inkUsed    = 0;
+let inkBudget  = 0;
+let people     = [];
+let spawned    = 0;
+let rescued    = 0;
+let particles  = [];
+let running    = false;   // シミュレーション動作中
+let gameTime   = 0;
+let nextSpawn  = 0;
+let lastFrame  = 0;
+let rafId      = 0;
+let speedMul   = 1;
 
-function setStageGeometry() {
-  GAP_LEFT = stages[stageIndex].left;
-  GAP_RIGHT = stages[stageIndex].right;
-  stageLabel.textContent = `${String(stageIndex + 1).padStart(2, "0")} / ${stages.length}`;
-  inkBudget = Math.round((GAP_RIGHT - GAP_LEFT) * INK_PER_GAP_WIDTH);
+// スケール（論理→CSS表示）
+let scale = 1;
+
+// ===== 初期化 =====
+function init() {
+  canvas = document.getElementById("gameCanvas");
+  ctx = canvas.getContext("2d");
+
+  // セーブデータ読み込み
+  const saved = Number(localStorage.getItem("sheepHighStage"));
+  highestUnlocked = Number.isInteger(saved) ? Math.max(1, Math.min(STAGES.length, saved)) : 1;
+
+  // canvasリサイズ
+  resizeCanvas();
+  window.addEventListener("resize", resizeCanvas);
+
+  // タッチ/ポインター
+  canvas.addEventListener("pointerdown",   onPointerDown,   { passive: false });
+  canvas.addEventListener("pointermove",   onPointerMove,   { passive: false });
+  canvas.addEventListener("pointerup",     onPointerUp,     { passive: false });
+  canvas.addEventListener("pointercancel", onPointerUp,     { passive: false });
+
+  // ボタン
+  $("btn-start").addEventListener("click", () => goStages());
+  $("btn-howto").addEventListener("click", () => showScreen("screen-howto"));
+  $("btn-howto-back").addEventListener("click", () => showScreen("screen-title"));
+  $("btn-stages-back").addEventListener("click", () => showScreen("screen-title"));
+  $("btn-back").addEventListener("click", () => goStages());
+  $("btn-reset").addEventListener("click", () => resetStage());
+  $("btn-play").addEventListener("click", () => startSim());
+  $("btn-next").addEventListener("click", () => {
+    if (stageIdx + 1 < STAGES.length) startStage(stageIdx + 1);
+  });
+  $("btn-retry").addEventListener("click", () => startStage(stageIdx));
+  $("btn-result-stages").addEventListener("click", () => goStages());
+
+  showScreen("screen-title");
+  requestAnimationFrame(drawIdle);
 }
 
-function groundYAt(x) {
-  for (const [left, right, startY, endY] of stages[stageIndex].ground) {
-    if (x < left || x > right) continue;
-    const amount = (x - left) / (right - left);
-    return startY + (endY - startY) * amount;
+function $(id) { return document.getElementById(id); }
+
+function resizeCanvas() {
+  const rect = canvas.getBoundingClientRect();
+  canvas.width  = Math.round(rect.width  * devicePixelRatio);
+  canvas.height = Math.round(rect.height * devicePixelRatio);
+  scale = (canvas.width / LW);
+  if (phase === "game") drawFrame(lastFrame || performance.now());
+}
+
+// ===== 画面切替 =====
+function showScreen(id) {
+  document.querySelectorAll(".screen").forEach(s => s.classList.remove("active"));
+  document.getElementById(id).classList.add("active");
+  phase = id.replace("screen-", "");
+}
+
+function goStages() {
+  cancelAnimationFrame(rafId);
+  running = false;
+  buildStageGrid();
+  showScreen("screen-stages");
+}
+
+function buildStageGrid() {
+  const grid = $("stage-grid");
+  grid.innerHTML = "";
+  STAGES.forEach((s, i) => {
+    const btn = document.createElement("button");
+    btn.className = "stage-btn";
+    const cleared = (i + 1) < highestUnlocked;
+    const locked  = (i + 1) > highestUnlocked;
+    if (cleared) btn.classList.add("cleared");
+    if (locked)  btn.classList.add("locked");
+    btn.innerHTML = `
+      ${cleared ? '<span class="check">✓</span>' : ""}
+      <span class="snum">${String(i + 1).padStart(2, "0")}</span>
+      <span class="stheme">${locked ? "LOCK" : s.theme}</span>
+    `;
+    if (!locked) btn.addEventListener("click", () => startStage(i));
+    grid.appendChild(btn);
+  });
+}
+
+// ===== ステージ開始 =====
+function startStage(idx) {
+  stageIdx = idx;
+  const st = STAGES[stageIdx];
+
+  // インク上限
+  const gapWidth = st.gap[1] - st.gap[0];
+  inkBudget = Math.round(gapWidth * INK_RATIO);
+
+  resetState();
+  showScreen("screen-game");
+  $("stage-label").textContent = `STAGE ${String(stageIdx + 1).padStart(2, "0")}`;
+  updateInkBar();
+  updateStatus("橋を描いてSTARTを押そう");
+
+  resizeCanvas();
+  cancelAnimationFrame(rafId);
+  lastFrame = performance.now();
+  rafId = requestAnimationFrame(drawFrame);
+}
+
+function resetState() {
+  bridges   = [];
+  drawPts   = [];
+  isDrawing = false;
+  inkUsed   = 0;
+  people    = [];
+  spawned   = 0;
+  rescued   = 0;
+  particles = [];
+  running   = false;
+  speedMul  = 1;
+  gameTime  = 0;
+  nextSpawn = 400;
+  $("rescued-count").textContent = "0";
+  $("btn-play").disabled = false;
+  $("btn-play").textContent = "▶ START";
+}
+
+function resetStage() {
+  resetState();
+  updateInkBar();
+  updateStatus("橋を描いてSTARTを押そう");
+}
+
+function startSim() {
+  if (running) return;
+  running   = true;
+  lastFrame = performance.now();
+  gameTime  = 0;
+  nextSpawn = 400;
+  $("btn-play").disabled = true;
+  $("btn-play").textContent = "▶ 走行中";
+  updateStatus("ひつじが動き出した！");
+}
+
+// ===== 座標変換 =====
+// CSS表示座標 → 論理座標
+function toLogical(cx, cy) {
+  const rect = canvas.getBoundingClientRect();
+  const px = (cx - rect.left) * devicePixelRatio;
+  const py = (cy - rect.top)  * devicePixelRatio;
+  return { x: px / scale, y: py / (canvas.height / LH) };
+}
+
+// 論理座標 → Canvas描画座標
+function toCanvas(lx, ly) {
+  return {
+    x: lx * scale,
+    y: ly * (canvas.height / LH)
+  };
+}
+
+function scaleX(v) { return v * scale; }
+function scaleY(v) { return v * (canvas.height / LH); }
+
+// ===== 地面Y =====
+function groundYAt(lx) {
+  for (const [x0, x1, y0, y1] of STAGES[stageIdx].ground) {
+    if (lx < x0 || lx > x1) continue;
+    const t = (lx - x0) / (x1 - x0);
+    return y0 + (y1 - y0) * t;
   }
   return null;
 }
 
-function showScreen(screen) {
-  for (const panel of [mainScreen, stageScreen, howToScreen, resultScreen]) {
-    panel.hidden = panel !== screen;
-  }
-  overlay.classList.remove("hidden");
-}
-
-function populateStageGrid() {
-  stageGrid.replaceChildren();
-  stages.forEach((stage, index) => {
-    const number = index + 1;
-    const button = document.createElement("button");
-    button.type = "button";
-    button.disabled = number > highestUnlockedStage;
-    button.setAttribute("aria-label", button.disabled
-      ? `ステージ${number}「${stage.title}」、ロック中`
-      : `ステージ${number}「${stage.title}」を選ぶ`);
-
-    const numberText = document.createElement("span");
-    numberText.textContent = String(number).padStart(2, "0");
-    const caption = document.createElement("small");
-    caption.textContent = button.disabled ? "LOCK" : stage.theme;
-    button.append(numberText, caption);
-    button.addEventListener("click", () => startStage(index));
-    stageGrid.appendChild(button);
-  });
-}
-
-function openStageSelect() {
-  if (playing) {
-    playing = false;
-    cancelAnimationFrame(frameId);
-  }
-  populateStageGrid();
-  showScreen(stageScreen);
-}
-
-function resetGame() {
-  cancelAnimationFrame(frameId);
-  playing = false;
-  simulationStarted = false;
-  drawing = false;
-  drawPoints = [];
-  bridges = [];
-  bridgeResult = { valid: false, reason: "両岸をつなぐ線を描こう" };
-  inkUsed = 0;
-  inkExhausted = false;
-  speedMultiplier = 1;
-  updatePlayButton();
-  updateSpeedButton();
-  updateInkMeter();
-  people = [];
-  spawned = 0;
-  rescued = 0;
-  particles = [];
-  rescuedText.textContent = "0";
-  statusText.textContent = "橋は何度でも描き直せます";
-  draw(performance.now());
-}
-
-function startStage(index) {
-  if (index < 0 || index >= highestUnlockedStage) return;
-  stageIndex = index;
-  setStageGeometry();
-  resetGame();
-  playing = true;
-  overlay.classList.add("hidden");
-  lastFrameAt = performance.now();
-  gameTime = 0;
-  nextSpawnAt = 450;
-  statusText.textContent = "橋を描いたら、▶でひつじを歩かせよう";
-  updatePlayButton();
-  frameId = requestAnimationFrame(loop);
-}
-
-function finishGame() {
-  playing = false;
-  simulationStarted = false;
-  updatePlayButton();
-  if (rescued >= GOAL_COUNT) {
-    resultKicker.textContent = `STAGE ${String(stageIndex + 1).padStart(2, "0")} CLEAR`;
-    resultTitle.textContent = "クリア！";
-    resultMessage.innerHTML = `10人中${rescued}人がゴールしました。<br />みんなを無事に送り届けた！`;
-    highestUnlockedStage = Math.max(highestUnlockedStage, Math.min(stages.length, stageIndex + 2));
-    localStorage.setItem("bridgeRescueHighestStage", String(highestUnlockedStage));
-    nextStageButton.hidden = stageIndex + 1 >= stages.length;
-  } else {
-    resultKicker.textContent = `STAGE ${String(stageIndex + 1).padStart(2, "0")} FAILED`;
-    resultTitle.textContent = "あと少し！";
-    resultMessage.innerHTML = `${rescued}人がゴールしました。<br />あと${GOAL_COUNT - rescued}人でクリアです。`;
-    nextStageButton.hidden = true;
-  }
-  populateStageGrid();
-  showScreen(resultScreen);
-}
-
-function pointFromEvent(event) {
-  const rect = canvas.getBoundingClientRect();
-  return {
-    x: ((event.clientX - rect.left) / rect.width) * WIDTH,
-    y: ((event.clientY - rect.top) / rect.height) * HEIGHT
-  };
-}
-
-function polylineLength(points) {
-  let length = 0;
-  for (let i = 1; i < points.length; i++) {
-    length += Math.hypot(points[i].x - points[i - 1].x, points[i].y - points[i - 1].y);
-  }
-  return length;
-}
-
-function updateInkMeter() {
-  const draftLength = drawing ? polylineLength(drawPoints) : 0;
-  const remaining = Math.max(0, inkBudget - inkUsed - draftLength);
-  inkProgress.max = inkBudget;
-  inkProgress.value = remaining;
-  inkProgress.setAttribute("aria-valuetext", `資源残量 ${Math.ceil(remaining)} / ${inkBudget}`);
-}
-
-function updateSpeedButton() {
-  const fastForward = speedMultiplier > 1;
-  speedButton.textContent = fastForward ? "▶ 1.5×" : "▶ 1×";
-  speedButton.setAttribute("aria-pressed", String(fastForward));
-  speedButton.title = fastForward ? "通常速度に戻す" : "1.5倍速にする";
-}
-
-function updatePlayButton() {
-  playButton.textContent = "START";
-  playButton.disabled = simulationStarted || !playing;
-  playButton.setAttribute("aria-label", simulationStarted ? "ひつじが移動中" : "ひつじを歩かせる");
-  playButton.title = simulationStarted ? "ひつじが移動中" : "ひつじを歩かせる";
-  playButton.setAttribute("aria-pressed", String(simulationStarted));
-}
-
-function addDrawPoint(point) {
-  const clipped = {
-    x: Math.max(0, Math.min(WIDTH, point.x)),
-    y: Math.max(0, Math.min(HEIGHT, point.y))
-  };
-  const previous = drawPoints[drawPoints.length - 1];
-  if (!previous) {
-    drawPoints.push(clipped);
-    updateInkMeter();
-    return;
-  }
-
-  const dx = clipped.x - previous.x;
-  const dy = clipped.y - previous.y;
-  const distance = Math.hypot(dx, dy);
-  if (distance === 0) return;
-
-  const remaining = Math.max(0, inkBudget - inkUsed - polylineLength(drawPoints));
-  if (remaining === 0) {
-    inkExhausted = true;
-    updateInkMeter();
-    return;
-  }
-  if (distance >= 4 || distance >= remaining) {
-    const scale = Math.min(1, remaining / distance);
-    drawPoints.push({ x: previous.x + dx * scale, y: previous.y + dy * scale });
-    if (distance >= remaining) inkExhausted = true;
-  }
-  updateInkMeter();
-}
-
-function handlePointerDown(event) {
-  if (!playing || event.button !== undefined && event.button !== 0) return;
-  if (inkUsed >= inkBudget) {
-    statusText.textContent = "資源切れ！やり直すと全量回復します";
-    return;
-  }
-  const point = pointFromEvent(event);
-  const withinDrawingArea = point.x >= GAP_LEFT - 55 && point.x <= GAP_RIGHT + 55 &&
-    point.y >= GROUND_Y - 135 && point.y <= GROUND_Y + 28;
-  if (!withinDrawingArea && !isConnectedToSupport(point)) return;
-
-  drawing = true;
-  drawPoints = [];
-  addDrawPoint(point);
-  canvas.setPointerCapture(event.pointerId);
-  event.preventDefault();
-}
-
-function handlePointerMove(event) {
-  if (!drawing) return;
-  addDrawPoint(pointFromEvent(event));
-  event.preventDefault();
-}
-
-function handlePointerUp(event) {
-  if (!drawing) return;
-  addDrawPoint(pointFromEvent(event));
-  drawing = false;
-  if (canvas.hasPointerCapture(event.pointerId)) {
-    canvas.releasePointerCapture(event.pointerId);
-  }
-
-  if (drawPoints.length >= 2) {
-    const points = normalizePoints(drawPoints);
-    bridgeResult = validateBridge(points);
-    if (!bridgeResult.valid) {
-      inkExhausted = inkUsed >= inkBudget;
-      statusText.textContent = `書けません：${bridgeResult.reason}（資源は減りません）`;
-    } else {
-      inkUsed += polylineLength(points);
-      inkExhausted = inkUsed >= inkBudget;
-      bridges.push({ points });
-      statusText.textContent = inkExhausted
-        ? "線を追加！資源切れ（やり直すと回復）"
-        : `線を追加！あと${Math.ceil(inkBudget - inkUsed)}使えます`;
-    }
-  } else {
-    statusText.textContent = "もう少し長く描いて、両岸をつなごう";
-  }
-  drawPoints = [];
-  updateInkMeter();
-}
-
-function normalizePoints(points) {
-  const normalized = points.map((point) => ({ x: point.x, y: point.y }));
-  if (normalized[normalized.length - 1].x < normalized[0].x) {
-    normalized.reverse();
-  }
-  return normalized;
-}
-
-function distanceToSegment(point, a, b) {
-  const dx = b.x - a.x;
-  const dy = b.y - a.y;
-  const lengthSquared = dx * dx + dy * dy;
-  if (lengthSquared === 0) return Math.hypot(point.x - a.x, point.y - a.y);
-  const amount = Math.max(0, Math.min(1,
-    ((point.x - a.x) * dx + (point.y - a.y) * dy) / lengthSquared));
-  return Math.hypot(point.x - (a.x + dx * amount), point.y - (a.y + dy * amount));
-}
-
-function isConnectedToSupport(point) {
-  for (const [left, right] of stages[stageIndex].ground) {
-    const nearestX = Math.max(left, Math.min(right, point.x));
-    const groundY = groundYAt(nearestX);
-    if (groundY !== null &&
-        Math.hypot(point.x - nearestX, point.y - groundY) <= BRIDGE_JOINT_TOLERANCE) {
-      return true;
+// ===== 橋Y =====
+function bridgeYAt(lx) {
+  const lavaY = LH * LAVA_Y_RATIO;
+  const maxRise = LH * MAX_RISE;
+  let best = null;
+  for (const br of bridges) {
+    for (let i = 1; i < br.length; i++) {
+      const a = br[i - 1], b = br[i];
+      if (b.x < a.x) continue;
+      if (lx < a.x || lx > b.x) continue;
+      const dx = b.x - a.x;
+      if (dx < 1) continue;
+      const t = (lx - a.x) / dx;
+      const y = a.y + (b.y - a.y) * t;
+      const slope = Math.abs((b.y - a.y) / dx);
+      if (slope > MAX_SLOPE) continue;
+      if (y >= lavaY || y < maxRise) continue;
+      if (best === null || y < best) best = y;
     }
   }
+  return best;
+}
 
-  for (const bridge of bridges) {
-    for (let i = 1; i < bridge.points.length; i++) {
-      if (distanceToSegment(point, bridge.points[i - 1], bridge.points[i]) <= BRIDGE_JOINT_TOLERANCE) {
-        return true;
-      }
+// ===== 歩行面Y =====
+function surfaceAt(lx) {
+  const gy = groundYAt(lx);
+  const by = bridgeYAt(lx);
+  if (by !== null && (gy === null || by < gy)) return { y: by, type: "bridge" };
+  if (gy !== null) return { y: gy, type: "ground" };
+  return null;
+}
+
+// ===== 橋に接続しているか =====
+function connectedToSupport(pt) {
+  // 地面に近い
+  for (const [x0, x1] of STAGES[stageIdx].ground) {
+    const nx = Math.max(x0, Math.min(x1, pt.x));
+    const gy = groundYAt(nx);
+    if (gy !== null && Math.hypot(pt.x - nx, pt.y - gy) <= JOINT_TOL) return true;
+  }
+  // 既存橋に近い
+  for (const br of bridges) {
+    for (let i = 1; i < br.length; i++) {
+      if (distPtSeg(pt, br[i - 1], br[i]) <= JOINT_TOL) return true;
     }
   }
   return false;
 }
 
-function validateBridge(points) {
-  if (points.length < 2) {
-    return { valid: false, reason: "線をもう少し長く描こう" };
-  }
-
-  for (let i = 1; i < points.length; i++) {
-    const dx = points[i].x - points[i - 1].x;
-    const dy = points[i].y - points[i - 1].y;
-    const horizontalDistance = Math.abs(dx);
-    if (dx < -4) {
-      return { valid: false, reason: "線は左から右へ描こう" };
-    }
-    if (Math.min(points[i].y, points[i - 1].y) < GROUND_Y - MAX_BRIDGE_RISE) {
-      return { valid: false, reason: "線が高すぎます。もう少し低く描いてください" };
-    }
-    if (Math.max(points[i].y, points[i - 1].y) >= WATERLINE_Y) {
-      return { valid: false, reason: "線がマグマに沈んでいます" };
-    }
-    if ((horizontalDistance <= 2 && Math.abs(dy) > 4) ||
-        (horizontalDistance > 2 && Math.abs(dy) / horizontalDistance > MAX_WALKABLE_SLOPE)) {
-      return { valid: false, reason: "坂が急すぎるみたい。ゆるやかに描こう" };
-    }
-  }
-
-  if (!isConnectedToSupport(points[0]) &&
-      !isConnectedToSupport(points[points.length - 1])) {
-    return { valid: false, reason: "線の端を地面か別の橋につないでください" };
-  }
-
-  return { valid: true, reason: "" };
+function distPtSeg(p, a, b) {
+  const dx = b.x - a.x, dy = b.y - a.y;
+  const len2 = dx * dx + dy * dy;
+  if (len2 === 0) return Math.hypot(p.x - a.x, p.y - a.y);
+  const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / len2));
+  return Math.hypot(p.x - (a.x + dx * t), p.y - (a.y + dy * t));
 }
 
-function bridgeYAt(x) {
-  let support = null;
-  for (const bridge of bridges) {
-    for (let i = 1; i < bridge.points.length; i++) {
-      const a = bridge.points[i - 1];
-      const b = bridge.points[i];
-      const dx = b.x - a.x;
-      const dy = b.y - a.y;
-      if (Math.abs(dx) < 1 || x < Math.min(a.x, b.x) || x > Math.max(a.x, b.x)) continue;
-      const slope = Math.abs(dy / dx);
-      if (slope > MAX_WALKABLE_SLOPE) continue;
-      const amount = (x - a.x) / dx;
-      const y = a.y + dy * amount;
-      if (y < GROUND_Y - MAX_BRIDGE_RISE || y >= WATERLINE_Y) continue;
-      if (!support || slope < support.slope) support = { y, slope };
-    }
-  }
-  return support ? support.y : null;
+function polyLen(pts) {
+  let l = 0;
+  for (let i = 1; i < pts.length; i++)
+    l += Math.hypot(pts[i].x - pts[i-1].x, pts[i].y - pts[i-1].y);
+  return l;
 }
 
-function walkingSurfaceAt(x) {
-  const groundY = groundYAt(x);
-  const bridgeY = bridgeYAt(x);
-  if (bridgeY !== null && (groundY === null || bridgeY < groundY)) {
-    return { y: bridgeY, state: "crossing" };
+// ===== ポインターイベント =====
+function onPointerDown(e) {
+  if (phase !== "game" || running) return;
+  if (e.button !== undefined && e.button !== 0) return;
+  e.preventDefault();
+
+  const pt = toLogical(e.clientX, e.clientY);
+  const lavaY = LH * LAVA_Y_RATIO;
+
+  // 描画可能エリア判定（マグマより上かつ画面内）
+  if (pt.y >= lavaY || pt.y < 0 || pt.x < 0 || pt.x > LW) return;
+  if (inkUsed >= inkBudget) {
+    updateStatus("資源切れ！↺でやり直すと回復します");
+    return;
   }
-  return groundY === null ? null : { y: groundY, state: "walking" };
+
+  isDrawing = true;
+  drawPts = [pt];
+  canvas.setPointerCapture(e.pointerId);
 }
 
-function spawnPerson(now) {
-  const startGroundY = groundYAt(24);
+function onPointerMove(e) {
+  if (!isDrawing) return;
+  e.preventDefault();
+  const pt = toLogical(e.clientX, e.clientY);
+
+  const prev = drawPts[drawPts.length - 1];
+  const dx = pt.x - prev.x, dy = pt.y - prev.y;
+  const dist = Math.hypot(dx, dy);
+  if (dist < 3) return;
+
+  const remaining = inkBudget - inkUsed - polyLen(drawPts);
+  if (remaining <= 0) { isDrawing = false; return; }
+
+  const frac = Math.min(1, remaining / dist);
+  drawPts.push({ x: prev.x + dx * frac, y: prev.y + dy * frac });
+  updateInkBar();
+}
+
+function onPointerUp(e) {
+  if (!isDrawing) return;
+  e.preventDefault();
+  isDrawing = false;
+  if (canvas.hasPointerCapture(e.pointerId)) canvas.releasePointerCapture(e.pointerId);
+
+  if (drawPts.length < 2) { drawPts = []; return; }
+
+  // 左から右に正規化
+  const pts = [...drawPts];
+  if (pts[pts.length - 1].x < pts[0].x) pts.reverse();
+
+  // バリデーション
+  const err = validateBridge(pts);
+  if (err) {
+    updateStatus("✗ " + err);
+    drawPts = [];
+    return;
+  }
+
+  inkUsed += polyLen(pts);
+  bridges.push(pts);
+  drawPts = [];
+  updateInkBar();
+  updateStatus(`橋を追加！資源あと ${Math.ceil(inkBudget - inkUsed)}`);
+}
+
+function validateBridge(pts) {
+  const lavaY  = LH * LAVA_Y_RATIO;
+  const maxRise = LH * MAX_RISE;
+
+  for (let i = 1; i < pts.length; i++) {
+    const a = pts[i - 1], b = pts[i];
+    const dx = b.x - a.x;
+    // 右方向のみ
+    if (dx < -4) return "左から右へ描いてください";
+    // マグマ判定
+    if (Math.max(a.y, b.y) >= lavaY) return "マグマに沈んでいます";
+    // 高すぎ
+    if (Math.min(a.y, b.y) < maxRise) return "高すぎます";
+    // 急すぎる坂
+    if (dx > 2 && Math.abs((b.y - a.y) / dx) > MAX_SLOPE) return "坂が急すぎます";
+  }
+
+  // 端点が地面か橋に接続しているか
+  if (!connectedToSupport(pts[0]) && !connectedToSupport(pts[pts.length - 1])) {
+    return "端を地面か橋につないでください";
+  }
+  return null;
+}
+
+// ===== インクバー更新 =====
+function updateInkBar() {
+  const pct = inkBudget > 0 ? Math.max(0, (inkBudget - inkUsed) / inkBudget) * 100 : 100;
+  const bar = $("ink-bar");
+  bar.style.width = pct + "%";
+  bar.classList.toggle("low", pct < 25);
+}
+
+function updateStatus(msg) {
+  $("status-text").textContent = msg;
+}
+
+// ===== ひつじ生成 =====
+function spawnPerson() {
+  const startY = groundYAt(20) ?? GROUND_Y;
   people.push({
-    id: spawned,
-    x: 24,
-    y: startGroundY === null ? GROUND_Y : startGroundY,
-    state: "walking",
-    fallSpeed: 0,
-    splashed: false,
-    enteringAt: 0,
-    entryStartX: 0,
-    resolved: false,
-    phase: spawned * 0.8
+    id: spawned++,
+    x: 20,
+    y: startY,
+    vy: 0,
+    state: "walk",   // walk | fall | enter | done
+    enterAt: 0,
+    enterX: 0,
+    phase: spawned * 0.9,
+    resolved: false
   });
-  spawned++;
-  nextSpawnAt = now + SPAWN_INTERVAL;
 }
 
-function resolvePerson(person, success) {
-  if (person.resolved) return;
-  person.resolved = true;
-  person.state = success ? "arrived" : "lost";
+function resolvePerson(p, success) {
+  if (p.resolved) return;
+  p.resolved = true;
+  p.state = success ? "done" : "lost";
   if (success) {
     rescued++;
-    rescuedText.textContent = String(rescued);
-    makeBurst(DOOR_X, GROUND_Y - 15, "#ffe2a5", 7);
-    statusText.textContent = `${rescued}人がゴール！`;
+    $("rescued-count").textContent = String(rescued);
+    burst(DOOR_X, GROUND_Y - 20, "#79c0ff", 8);
+    updateStatus(`${rescued}匹ゴール！`);
   }
 }
 
-function makeBurst(x, y, color, count) {
-  for (let i = 0; i < count; i++) {
-    const angle = (Math.PI * 2 * i) / count;
-    const speed = 18 + (i % 4) * 8;
+// ===== パーティクル =====
+function burst(lx, ly, color, n) {
+  for (let i = 0; i < n; i++) {
+    const ang = (Math.PI * 2 * i) / n;
+    const spd = 60 + (i % 3) * 30;
     particles.push({
-      x, y,
-      vx: Math.cos(angle) * speed,
-      vy: Math.sin(angle) * speed - 15,
-      life: 0.65,
-      maxLife: 0.65,
-      color
+      x: lx, y: ly,
+      vx: Math.cos(ang) * spd,
+      vy: Math.sin(ang) * spd - 40,
+      life: 0.6, maxLife: 0.6, color
     });
   }
 }
 
-function updatePeople(dt, now) {
-  const elapsed = now;
-  if (spawned < PERSON_COUNT && elapsed >= nextSpawnAt) {
-    spawnPerson(elapsed);
+// ===== ゲームループ =====
+function drawIdle(ts) {
+  if (phase !== "game") {
+    rafId = requestAnimationFrame(drawIdle);
+    return;
+  }
+  rafId = requestAnimationFrame(drawFrame);
+}
+
+function drawFrame(ts) {
+  if (phase !== "game") {
+    rafId = requestAnimationFrame(drawIdle);
+    return;
   }
 
-  for (const person of people) {
-    if (person.resolved) continue;
+  const realDt = Math.min((ts - lastFrame) / 1000, 0.05);
+  lastFrame = ts;
+  const dt = realDt * speedMul;
 
-    if (person.state === "falling") {
-      person.fallSpeed += 260 * dt;
-      person.x += 18 * dt;
-      const nextY = person.y + person.fallSpeed * dt;
-      const landingSurface = walkingSurfaceAt(person.x);
-      if (landingSurface && person.y <= landingSurface.y && nextY >= landingSurface.y) {
-        person.y = landingSurface.y;
-        person.state = landingSurface.state;
-        person.fallSpeed = 0;
-        continue;
+  if (running) {
+    gameTime += dt * 1000;
+    updateSim(dt, gameTime);
+  }
+
+  render(gameTime || ts);
+  rafId = requestAnimationFrame(drawFrame);
+}
+
+function updateSim(dt, now) {
+  const lavaY = LH * LAVA_Y_RATIO;
+
+  // ひつじ生成
+  if (spawned < PERSON_COUNT && now >= nextSpawn) {
+    spawnPerson();
+    nextSpawn = now + SPAWN_DELAY;
+  }
+
+  for (const p of people) {
+    if (p.resolved) continue;
+
+    if (p.state === "fall") {
+      p.vy += GRAVITY * dt;
+      p.x  += 20 * dt;
+      p.y  += p.vy * dt;
+      const surf = surfaceAt(p.x);
+      if (surf && p.vy > 0 && p.y >= surf.y) {
+        p.y   = surf.y;
+        p.vy  = 0;
+        p.state = "walk";
       }
-      person.y = nextY;
-      if (person.y >= WATERLINE_Y && !person.splashed) {
-        person.splashed = true;
-        makeBurst(person.x, WATERLINE_Y + 4, "#ffb34e", 9);
-        resolvePerson(person, false);
+      if (p.y >= lavaY && !p.resolved) {
+        burst(p.x, lavaY, "#ff6b35", 7);
+        resolvePerson(p, false);
       }
       continue;
     }
 
-    if (person.state === "entering") {
-      const progress = Math.min(1, (now - person.enteringAt) / ENTRY_DURATION);
-      const eased = 1 - Math.pow(1 - progress, 2);
-      person.x = person.entryStartX + (DOOR_X - person.entryStartX) * eased;
-      const groundY = groundYAt(person.x);
-      person.y = groundY === null ? GROUND_Y : groundY;
-      if (progress >= 1) resolvePerson(person, true);
+    if (p.state === "enter") {
+      const prog = Math.min(1, (now - p.enterAt) / 500);
+      p.x = p.enterX + (DOOR_X - p.enterX) * (1 - Math.pow(1 - prog, 2));
+      const gy = groundYAt(p.x);
+      if (gy !== null) p.y = gy;
+      if (prog >= 1) resolvePerson(p, true);
       continue;
     }
 
-    person.x += WALK_SPEED * dt;
-    const surface = walkingSurfaceAt(person.x);
-    if (!surface) {
-      person.state = "falling";
-      person.fallSpeed = 12;
-      statusText.textContent = "橋の先がなくて落ちた！続きの道を描こう";
+    // walk
+    p.x += WALK_SPEED * dt;
+    const surf = surfaceAt(p.x);
+    if (!surf) {
+      p.state = "fall";
+      p.vy = 10;
       continue;
     }
-    const maxStepDown = MAX_WALKABLE_SLOPE * WALK_SPEED * dt + 2;
-    if (surface.y - person.y > maxStepDown) {
-      person.state = "falling";
-      person.fallSpeed = 12;
-      statusText.textContent = "段差から落下中！";
+    const maxStep = MAX_SLOPE * WALK_SPEED * dt + 3;
+    if (surf.y - p.y > maxStep) {
+      p.state = "fall";
+      p.vy = 10;
       continue;
     }
-    person.state = surface.state;
-    person.y = surface.y;
-
-    if (person.state === "walking" && person.x >= DOOR_ENTRY_X) {
-      person.state = "entering";
-      person.entryStartX = person.x;
-      person.enteringAt = now;
+    p.y = surf.y;
+    if (p.x >= DOOR_ENTER) {
+      p.state   = "enter";
+      p.enterAt = now;
+      p.enterX  = p.x;
     }
   }
 
-  updateParticles(dt);
+  // パーティクル更新
+  for (const pt of particles) {
+    pt.x  += pt.vx * dt;
+    pt.y  += pt.vy * dt;
+    pt.vy += 60 * dt;
+    pt.life -= dt;
+  }
+  particles = particles.filter(pt => pt.life > 0);
 
-  if (spawned === PERSON_COUNT && people.length === PERSON_COUNT &&
-      people.every((person) => person.resolved)) {
+  // 終了判定
+  if (spawned === PERSON_COUNT && people.every(p => p.resolved)) {
     finishGame();
   }
 }
 
-function updateParticles(dt) {
-  for (const p of particles) {
-    p.x += p.vx * dt;
-    p.y += p.vy * dt;
-    p.vy += 22 * dt;
-    p.life -= dt;
-  }
-  particles = particles.filter((p) => p.life > 0);
-}
+function finishGame() {
+  running = false;
+  cancelAnimationFrame(rafId);
 
-function drawSky() {
-  ctx.fillStyle = "#78b7c5";
-  ctx.fillRect(0, 0, WIDTH, HEIGHT);
-  ctx.fillStyle = "#8fc4c3";
-  ctx.fillRect(0, 176, WIDTH, 128);
-  ctx.fillStyle = "#abc9b5";
-  ctx.fillRect(0, 304, WIDTH, 112);
+  const cleared = rescued >= GOAL_COUNT;
 
-  ctx.fillStyle = "#d7d59b";
-  ctx.fillRect(700, 68, 76, 76);
-  ctx.fillStyle = "#f4e4ae";
-  ctx.fillRect(712, 80, 52, 52);
-  ctx.fillStyle = "#fff0c4";
-  ctx.fillRect(720, 84, 20, 8);
-
-  for (const cloud of clouds) drawCloud(cloud.x, cloud.y, cloud.scale);
-
-  ctx.fillStyle = "#8bb3a8";
-  ctx.beginPath();
-  ctx.moveTo(0, 328);
-  ctx.lineTo(80, 328);
-  ctx.lineTo(80, 304);
-  ctx.lineTo(152, 304);
-  ctx.lineTo(152, 280);
-  ctx.lineTo(240, 280);
-  ctx.lineTo(240, 304);
-  ctx.lineTo(344, 304);
-  ctx.lineTo(344, 280);
-  ctx.lineTo(424, 280);
-  ctx.lineTo(424, 304);
-  ctx.lineTo(544, 304);
-  ctx.lineTo(544, 280);
-  ctx.lineTo(632, 280);
-  ctx.lineTo(632, 304);
-  ctx.lineTo(736, 304);
-  ctx.lineTo(736, 328);
-  ctx.lineTo(900, 328);
-  ctx.lineTo(900, 432);
-  ctx.lineTo(0, 432);
-  ctx.fill();
-}
-
-function drawCloud(x, y, scale) {
-  const unit = Math.max(4, Math.round((8 * scale) / PIXEL_SIZE) * PIXEL_SIZE);
-  const left = Math.round(x / PIXEL_SIZE) * PIXEL_SIZE;
-  const top = Math.round(y / PIXEL_SIZE) * PIXEL_SIZE;
-  ctx.fillStyle = "#b8d3c9";
-  ctx.fillRect(left + unit, top + unit, unit * 5, unit * 2);
-  ctx.fillRect(left + unit * 2, top, unit * 3, unit * 3);
-  ctx.fillRect(left, top + unit * 2, unit * 2, unit);
-  ctx.fillRect(left + unit * 5, top + unit * 2, unit * 2, unit);
-  ctx.fillStyle = "#d3ded0";
-  ctx.fillRect(left + unit * 2, top + unit, unit * 2, unit);
-}
-
-function drawWater(now) {
-  ctx.fillStyle = "#ad3929";
-  ctx.fillRect(0, WATERLINE_Y, WIDTH, HEIGHT - WATERLINE_Y);
-  for (let i = 0; i < 24; i++) {
-    const x = Math.floor((i * 47 + (now / 70) % 47) / PIXEL_SIZE) * PIXEL_SIZE;
-    const y = 436 + (i * 32) % 104;
-    ctx.fillStyle = i % 2 ? "#f05a32" : "#ff963d";
-    ctx.fillRect(x, y, 24, 4);
-    ctx.fillStyle = "#ffd166";
-    ctx.fillRect(x + 8, y - 4, 8, 4);
-  }
-}
-
-function drawLand() {
-  const groups = [];
-  for (const section of stages[stageIndex].ground) {
-    const currentGroup = groups[groups.length - 1];
-    if (!currentGroup || currentGroup[currentGroup.length - 1][1] !== section[0]) {
-      groups.push([section]);
-    } else {
-      currentGroup.push(section);
-    }
+  if (cleared) {
+    highestUnlocked = Math.max(highestUnlocked, Math.min(STAGES.length, stageIdx + 2));
+    localStorage.setItem("sheepHighStage", String(highestUnlocked));
   }
 
-  for (const group of groups) drawGroundGroup(group);
+  $("result-kicker").textContent = `STAGE ${String(stageIdx + 1).padStart(2, "0")} ${cleared ? "CLEAR" : "FAILED"}`;
+  const titleEl = $("result-title");
+  titleEl.textContent = cleared ? "クリア！" : "あと少し！";
+  titleEl.className   = cleared ? "clear"    : "fail";
+  $("result-message").textContent = cleared
+    ? `${rescued}匹がゴールに入りました！`
+    : `${rescued}匹ゴール。あと${GOAL_COUNT - rescued}匹でクリアです。`;
+  $("result-stars").textContent = cleared
+    ? (rescued === PERSON_COUNT ? "★★★" : rescued >= 9 ? "★★" : "★")
+    : "";
+
+  const nextBtn = $("btn-next");
+  nextBtn.style.display = (cleared && stageIdx + 1 < STAGES.length) ? "" : "none";
+
+  showScreen("screen-result");
 }
 
-function drawGroundGroup(sections) {
-  const [left] = sections[0];
-  const [, right] = sections[sections.length - 1];
-  ctx.fillStyle = "#685648";
-  ctx.beginPath();
-  ctx.moveTo(left, sections[0][2]);
-  for (const [, sectionRight, , endY] of sections) {
-    ctx.lineTo(sectionRight, endY);
-  }
-  ctx.lineTo(right, HEIGHT - 40);
-  ctx.lineTo(left, HEIGHT - 40);
-  ctx.closePath();
-  ctx.fill();
+// ===== 描画 =====
+function render(now) {
+  const W = canvas.width, H = canvas.height;
+  ctx.clearRect(0, 0, W, H);
 
-  fillGroundBand(sections, 0, 16, "#71815c");
-  fillGroundBand(sections, 0, 4, "#b4a76f");
-  fillGroundBand(sections, 16, 8, "#9b9565");
+  drawBackground(W, H, now);
+  drawLava(W, H, now);
+  drawGround();
+  drawGoal();
+
+  // 確定橋
+  for (const br of bridges) drawBridge(br, 1.0);
+  // 描画中プレビュー
+  if (isDrawing && drawPts.length >= 2) drawBridge(drawPts, 0.55);
+
+  drawPeople(now);
+  drawParticles();
+
+  // ガイドライン（橋未描画のとき）
+  if (bridges.length === 0 && !running) drawGuide();
 }
 
-function fillGroundBand(sections, offset, thickness, color) {
-  const [left, , startY] = sections[0];
-  const [, right, , endY] = sections[sections.length - 1];
-  ctx.fillStyle = color;
-  ctx.beginPath();
-  ctx.moveTo(left, startY + offset);
-  for (const [, sectionRight, , sectionEndY] of sections) {
-    ctx.lineTo(sectionRight, sectionEndY + offset);
+function drawBackground(W, H, now) {
+  // グラデーション空
+  const grad = ctx.createLinearGradient(0, 0, 0, H * 0.72);
+  grad.addColorStop(0, "#1a2744");
+  grad.addColorStop(1, "#2d5a3d");
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, W, H * 0.72);
+
+  // 雲
+  drawCloud(120, 80, 0.9, now);
+  drawCloud(500, 55, 0.65, now);
+  drawCloud(780, 95, 0.75, now);
+}
+
+function drawCloud(lx, ly, sc, now) {
+  const cx = scaleX(lx + Math.sin(now * 0.0003) * 8);
+  const cy = scaleY(ly);
+  const r  = scaleX(28 * sc);
+  ctx.save();
+  ctx.globalAlpha = 0.18;
+  ctx.fillStyle = "#c8e6ff";
+  for (const [ox, oy, rr] of [
+    [0, 0, r], [-r * 0.7, r * 0.3, r * 0.7], [r * 0.7, r * 0.3, r * 0.7],
+    [-r * 0.35, r * 0.55, r * 0.55], [r * 0.35, r * 0.55, r * 0.55]
+  ]) {
+    ctx.beginPath();
+    ctx.arc(cx + ox, cy + oy, rr, 0, Math.PI * 2);
+    ctx.fill();
   }
-  ctx.lineTo(right, endY + offset + thickness);
-  for (let i = sections.length - 1; i >= 0; i--) {
-    const [sectionLeft, , sectionStartY] = sections[i];
-    ctx.lineTo(sectionLeft, sectionStartY + offset + thickness);
+  ctx.restore();
+}
+
+function drawLava(W, H, now) {
+  const lavaY = H * LAVA_Y_RATIO;
+  // マグマ本体
+  const lavaGrad = ctx.createLinearGradient(0, lavaY, 0, H);
+  lavaGrad.addColorStop(0, "#ff4500");
+  lavaGrad.addColorStop(0.4, "#cc2200");
+  lavaGrad.addColorStop(1, "#880000");
+  ctx.fillStyle = lavaGrad;
+  ctx.fillRect(0, lavaY, W, H - lavaY);
+
+  // 波
+  ctx.save();
+  ctx.globalAlpha = 0.6;
+  const waveOffset = (now * 0.05) % scaleX(60);
+  for (let i = 0; i < 20; i++) {
+    const wx = (i * scaleX(60) - waveOffset + W * 2) % W;
+    const wy = lavaY + scaleY(4 + (i % 3) * 10);
+    ctx.fillStyle = i % 2 ? "#ff7722" : "#ffaa44";
+    ctx.fillRect(wx, wy, scaleX(28), scaleY(4));
   }
-  ctx.closePath();
-  ctx.fill();
+  ctx.restore();
+
+  // 境界グロー
+  const glowGrad = ctx.createLinearGradient(0, lavaY - scaleY(12), 0, lavaY + scaleY(4));
+  glowGrad.addColorStop(0, "rgba(255,100,0,0)");
+  glowGrad.addColorStop(1, "rgba(255,100,0,0.5)");
+  ctx.fillStyle = glowGrad;
+  ctx.fillRect(0, lavaY - scaleY(12), W, scaleY(16));
+}
+
+function drawGround() {
+  for (const seg of STAGES[stageIdx].ground) {
+    const [x0, x1, y0, y1] = seg;
+    const ax = scaleX(x0), ay = scaleY(y0);
+    const bx = scaleX(x1), by = scaleY(y1);
+    const H  = canvas.height;
+
+    // 地面の塗り
+    ctx.beginPath();
+    ctx.moveTo(ax, ay);
+    ctx.lineTo(bx, by);
+    ctx.lineTo(bx, H);
+    ctx.lineTo(ax, H);
+    ctx.closePath();
+    const grad = ctx.createLinearGradient(0, ay, 0, ay + scaleY(40));
+    grad.addColorStop(0, "#4a7c59");
+    grad.addColorStop(0.3, "#3d6b4a");
+    grad.addColorStop(1, "#2a4d35");
+    ctx.fillStyle = grad;
+    ctx.fill();
+
+    // 草の縁
+    ctx.beginPath();
+    ctx.moveTo(ax, ay);
+    ctx.lineTo(bx, by);
+    ctx.lineWidth = scaleY(5);
+    ctx.strokeStyle = "#6abf7b";
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.moveTo(ax, ay + scaleY(5));
+    ctx.lineTo(bx, by + scaleY(5));
+    ctx.lineWidth = scaleY(3);
+    ctx.strokeStyle = "#3d6b4a";
+    ctx.stroke();
+  }
 }
 
 function drawGoal() {
-  ctx.save();
-  ctx.translate(DOOR_X, GROUND_Y - 1);
-  ctx.fillStyle = "#67462f";
-  ctx.fillRect(-32, -44, 64, 44);
-  ctx.fillStyle = "#d1874c";
-  ctx.fillRect(-36, -44, 72, 8);
-  ctx.fillRect(-28, -52, 56, 8);
-  ctx.fillRect(-20, -60, 40, 8);
-  ctx.fillStyle = "#e2a45e";
-  ctx.fillRect(-24, -40, 48, 36);
-  ctx.fillStyle = "#8c6441";
-  ctx.fillRect(-20, -36, 12, 12);
-  ctx.fillRect(8, -36, 12, 12);
-  ctx.fillStyle = "#b7d6c2";
-  ctx.fillRect(-16, -32, 4, 4);
-  ctx.fillRect(12, -32, 4, 4);
-  ctx.fillStyle = "#3a342d";
-  ctx.fillRect(-8, -32, 16, 33);
-  ctx.fillStyle = "#604331";
-  ctx.fillRect(-4, -28, 8, 29);
-  ctx.fillStyle = "#f0cf89";
-  ctx.fillRect(0, -16, 4, 4);
-  ctx.fillStyle = "#1f292b";
-  ctx.font = "bold 20px monospace";
-  ctx.textAlign = "center";
-  ctx.fillText("GOAL", 0, -68);
-  ctx.restore();
-}
+  const cx = scaleX(DOOR_X);
+  const cy = scaleY(GROUND_Y);
+  const w  = scaleX(44);
+  const h  = scaleY(50);
 
-function drawGoalDoorFrame() {
-  ctx.save();
-  ctx.translate(DOOR_X, GROUND_Y - 1);
-  ctx.fillStyle = "#f0bd70";
-  ctx.fillRect(-12, -36, 4, 36);
-  ctx.fillRect(8, -36, 4, 36);
-  ctx.fillRect(-12, -40, 24, 4);
-  ctx.fillStyle = "#9e6840";
-  ctx.fillRect(-12, -4, 24, 4);
-  ctx.restore();
-}
+  // 扉枠
+  ctx.fillStyle = "#4a3728";
+  ctx.fillRect(cx - w / 2, cy - h, w, h);
 
-function strokeBridge(points, widthScale = 1) {
-  if (points.length < 2) return;
-  ctx.save();
-  ctx.lineCap = "square";
-  ctx.lineJoin = "bevel";
-  ctx.strokeStyle = "#51463b";
-  ctx.lineWidth = Math.max(4, Math.round((16 * widthScale) / PIXEL_SIZE) * PIXEL_SIZE);
-  drawPolyline(points);
+  // 扉
+  ctx.fillStyle = "#c8935a";
+  ctx.fillRect(cx - w / 2 + scaleX(4), cy - h + scaleY(4), w - scaleX(8), h - scaleY(4));
 
-  ctx.strokeStyle = "#9a8066";
-  ctx.lineWidth = Math.max(4, Math.round((8 * widthScale) / PIXEL_SIZE) * PIXEL_SIZE);
-  drawPolyline(points);
-  ctx.strokeStyle = "#c0aa87";
-  ctx.lineWidth = 4;
-  drawPolyline(points);
+  // 扉の溝
+  ctx.fillStyle = "#a07040";
+  ctx.fillRect(cx - scaleX(2), cy - h + scaleY(8), scaleX(4), h - scaleY(18));
 
-  if (widthScale === 1) drawBridgePlanks(points);
-  ctx.restore();
-}
-
-function drawPolyline(points) {
+  // 取っ手
+  ctx.fillStyle = "#ffe066";
   ctx.beginPath();
-  ctx.moveTo(points[0].x, points[0].y);
-  for (let i = 1; i < points.length; i++) {
-    ctx.lineTo(points[i].x, points[i].y);
-  }
-  ctx.stroke();
+  ctx.arc(cx + scaleX(8), cy - scaleY(20), scaleX(3), 0, Math.PI * 2);
+  ctx.fill();
+
+  // 屋根
+  ctx.fillStyle = "#8b6914";
+  ctx.fillRect(cx - w / 2 - scaleX(4), cy - h - scaleY(6), w + scaleX(8), scaleY(7));
+  ctx.fillRect(cx - w / 2 - scaleX(2), cy - h - scaleY(12), w + scaleX(4), scaleY(7));
+  ctx.fillRect(cx - w / 2 + scaleX(2), cy - h - scaleY(18), w - scaleX(4), scaleY(7));
+
+  // GOALテキスト
+  const fsize = Math.max(10, scaleX(11));
+  ctx.font = `bold ${fsize}px "Courier New", monospace`;
+  ctx.fillStyle = "#ffe066";
+  ctx.textAlign = "center";
+  ctx.fillText("GOAL", cx, cy - h - scaleY(22));
 }
 
-function drawBridgePlanks(points) {
-  ctx.fillStyle = "#6b5745";
-  let distanceToNext = 24;
-  for (let i = 1; i < points.length; i++) {
-    const a = points[i - 1];
-    const b = points[i];
-    const dx = b.x - a.x;
-    const dy = b.y - a.y;
-    const length = Math.hypot(dx, dy);
-    if (length < 1) continue;
-    const ux = dx / length;
-    const uy = dy / length;
-    let distance = distanceToNext;
-    while (distance <= length) {
-      const x = a.x + ux * distance;
-      const y = a.y + uy * distance;
+function drawBridge(pts, alpha) {
+  if (pts.length < 2) return;
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+
+  const cPts = pts.map(p => toCanvas(p.x, p.y));
+
+  // 影
+  ctx.strokeStyle = "rgba(0,0,0,0.4)";
+  ctx.lineWidth = scaleX(12);
+  ctx.beginPath();
+  ctx.moveTo(cPts[0].x, cPts[0].y + scaleY(4));
+  for (let i = 1; i < cPts.length; i++) ctx.lineTo(cPts[i].x, cPts[i].y + scaleY(4));
+  ctx.stroke();
+
+  // 木の板（太い）
+  ctx.strokeStyle = "#7a5c3a";
+  ctx.lineWidth = scaleX(10);
+  ctx.beginPath();
+  ctx.moveTo(cPts[0].x, cPts[0].y);
+  for (let i = 1; i < cPts.length; i++) ctx.lineTo(cPts[i].x, cPts[i].y);
+  ctx.stroke();
+
+  // ハイライト
+  ctx.strokeStyle = "#c49a6c";
+  ctx.lineWidth = scaleX(4);
+  ctx.beginPath();
+  ctx.moveTo(cPts[0].x, cPts[0].y);
+  for (let i = 1; i < cPts.length; i++) ctx.lineTo(cPts[i].x, cPts[i].y);
+  ctx.stroke();
+
+  // 板目
+  ctx.strokeStyle = "#5a3f22";
+  ctx.lineWidth = scaleX(2);
+  let dist = 0;
+  for (let i = 1; i < cPts.length; i++) {
+    const a = cPts[i - 1], b = cPts[i];
+    const seg = Math.hypot(b.x - a.x, b.y - a.y);
+    const plankSpacing = scaleX(16);
+    while (dist < seg) {
+      const t = dist / seg;
+      const px = a.x + (b.x - a.x) * t;
+      const py = a.y + (b.y - a.y) * t;
+      const ang = Math.atan2(b.y - a.y, b.x - a.x) + Math.PI / 2;
       ctx.save();
-      ctx.translate(x, y);
-      ctx.rotate(Math.atan2(dy, dx) + Math.PI / 2);
-      ctx.fillRect(-2, -8, 4, 16);
+      ctx.translate(px, py);
+      ctx.rotate(ang);
+      ctx.beginPath();
+      ctx.moveTo(0, -scaleX(6));
+      ctx.lineTo(0, scaleX(6));
+      ctx.stroke();
       ctx.restore();
-      distance += 24;
+      dist += plankSpacing;
     }
-    distanceToNext = distance - length;
+    dist -= seg;
   }
+
+  ctx.restore();
 }
 
 function drawGuide() {
+  const st  = STAGES[stageIdx];
+  const ax  = scaleX(st.gap[0]);
+  const bx  = scaleX(st.gap[1]);
+  const gy  = scaleY(GROUND_Y);
+
   ctx.save();
-  ctx.fillStyle = "#f4e7b5";
-  for (let x = GAP_LEFT + 8; x < GAP_RIGHT; x += 24) {
-    ctx.fillRect(x, GROUND_Y - 2, 12, 4);
-  }
-  for (const x of [GAP_LEFT, GAP_RIGHT]) {
-    ctx.fillRect(x - 6, GROUND_Y - 6, 12, 12);
+  ctx.setLineDash([scaleX(8), scaleX(8)]);
+  ctx.strokeStyle = "rgba(255,224,102,0.4)";
+  ctx.lineWidth = scaleX(2);
+  ctx.beginPath();
+  ctx.moveTo(ax, gy);
+  ctx.lineTo(bx, gy);
+  ctx.stroke();
+
+  // 端マーカー
+  ctx.setLineDash([]);
+  ctx.fillStyle = "rgba(255,224,102,0.5)";
+  for (const x of [ax, bx]) {
+    ctx.beginPath();
+    ctx.arc(x, gy, scaleX(5), 0, Math.PI * 2);
+    ctx.fill();
   }
   ctx.restore();
 }
 
-function drawSheep(person, now) {
-  const moving = person.state === "walking" || person.state === "crossing";
-  const falling = person.state === "falling";
-  const step = moving
-    ? Math.round(Math.sin(now / 90 + person.phase) * 2) * 4
-    : falling ? Math.round(Math.sin(now / 50 + person.phase) * 3) * 4 : 0;
-  const y = Math.round(person.y / PIXEL_SIZE) * PIXEL_SIZE;
-  const x = Math.round(person.x / PIXEL_SIZE) * PIXEL_SIZE;
+// ===== ひつじ描画 =====
+function drawPeople(now) {
+  for (const p of people) {
+    if (p.state === "done") continue;
+    drawSheep(p, now);
+  }
+}
+
+function drawSheep(p, now) {
+  const cx = toCanvas(p.x, p.y);
+  const moving = p.state === "walk" || p.state === "enter";
+  const falling = p.state === "fall";
+
   ctx.save();
-  if (person.state === "lost") ctx.globalAlpha = 0.4;
-  if (person.state === "entering") {
-    const progress = Math.min(1, (now - person.enteringAt) / ENTRY_DURATION);
-    ctx.globalAlpha = progress > 0.8 ? 0.5 : 1;
+  ctx.translate(cx.x, cx.y);
+
+  if (falling) ctx.rotate(0.4 + Math.sin(now * 0.002 + p.phase) * 0.15);
+  if (p.state === "lost") ctx.globalAlpha = 0.3;
+
+  const sc = scaleX(1);
+  const legSwing = moving ? Math.sin(now * 0.008 + p.phase) * 4 * sc : 0;
+
+  // 脚
+  ctx.fillStyle = "#c8a882";
+  for (const [ox, oy] of [
+    [-7 + legSwing,  0], [-2 - legSwing, 0],
+    [ 4 + legSwing,  0], [ 9 - legSwing, 0]
+  ]) {
+    ctx.fillRect(ox * sc, oy * sc, 3 * sc, 10 * sc);
   }
-  ctx.translate(x, y);
-  if (falling) ctx.rotate(0.55 + Math.sin(now / 60 + person.phase) * 0.18);
-  if (person.state === "entering") {
-    const progress = Math.min(1, (now - person.enteringAt) / ENTRY_DURATION);
-    const scale = progress < 0.4 ? 1 : progress < 0.78 ? 0.75 : 0.5;
-    ctx.scale(scale, scale);
+
+  // 影
+  ctx.fillStyle = "rgba(0,0,0,0.2)";
+  ctx.beginPath();
+  ctx.ellipse(0, 11 * sc, 14 * sc, 3 * sc, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // 体（羊毛）
+  ctx.fillStyle = "#eee9d8";
+  ctx.beginPath();
+  ctx.ellipse(0, -10 * sc, 14 * sc, 10 * sc, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // 毛のでこぼこ
+  ctx.fillStyle = "#ddd8c4";
+  for (const [ox, oy] of [[-8,-16],[0,-18],[8,-16],[-11,-10],[11,-10]]) {
+    ctx.beginPath();
+    ctx.arc(ox * sc, oy * sc, 4 * sc, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.fillStyle = "#eee9d8";
+  for (const [ox, oy] of [[-6,-17],[2,-19],[9,-15],[-10,-11],[10,-11]]) {
+    ctx.beginPath();
+    ctx.arc(ox * sc, oy * sc, 3 * sc, 0, Math.PI * 2);
+    ctx.fill();
   }
 
-  ctx.fillStyle = "#4a5047";
-  ctx.fillRect(-11, 0, 22, 3);
-  ctx.fillStyle = "#75634d";
-  ctx.fillRect(-8 + step, -11, 4, 10);
-  ctx.fillRect(-2 - step, -11, 4, 10);
-  ctx.fillRect(5 + step, -11, 4, 10);
-  ctx.fillRect(9 - step, -11, 4, 10);
+  // 頭
+  ctx.fillStyle = "#c8a882";
+  ctx.beginPath();
+  ctx.ellipse(10 * sc, -14 * sc, 7 * sc, 6 * sc, 0.2, 0, Math.PI * 2);
+  ctx.fill();
 
-  ctx.fillStyle = "#eee9d8";
-  ctx.fillRect(-12, -26, 23, 15);
-  ctx.fillRect(-9, -30, 8, 4);
-  ctx.fillRect(-2, -33, 8, 5);
-  ctx.fillRect(5, -30, 8, 5);
-  ctx.fillRect(-14, -23, 4, 8);
-  ctx.fillRect(-9, -12, 7, 4);
-  ctx.fillRect(-1, -12, 7, 4);
-  ctx.fillStyle = "#d4cdbb";
-  ctx.fillRect(-6, -24, 4, 4);
-  ctx.fillRect(2, -28, 4, 4);
-  ctx.fillRect(-15, -23, 4, 4);
+  // 目
+  ctx.fillStyle = "#2c2320";
+  ctx.beginPath();
+  ctx.arc(14 * sc, -16 * sc, 1.5 * sc, 0, Math.PI * 2);
+  ctx.fill();
 
-  ctx.fillStyle = "#d8b99a";
-  ctx.fillRect(8, -31, 10, 11);
-  ctx.fillRect(14, -27, 5, 5);
-  ctx.fillStyle = "#eee9d8";
-  ctx.fillRect(8, -35, 5, 5);
-  ctx.fillRect(15, -34, 5, 4);
-  ctx.fillStyle = "#413d39";
-  ctx.fillRect(15, -28, 2, 2);
-  ctx.fillStyle = "#b97e78";
-  ctx.fillRect(18, -24, 3, 3);
+  // 耳
+  ctx.fillStyle = "#e8a87c";
+  ctx.beginPath();
+  ctx.ellipse(8 * sc, -20 * sc, 3 * sc, 2 * sc, -0.5, 0, Math.PI * 2);
+  ctx.fill();
 
   ctx.restore();
 }
 
 function drawParticles() {
   for (const p of particles) {
+    const c = toCanvas(p.x, p.y);
+    ctx.save();
+    ctx.globalAlpha = p.life / p.maxLife;
     ctx.fillStyle = p.color;
-    const x = Math.round(p.x / PIXEL_SIZE) * PIXEL_SIZE;
-    const y = Math.round(p.y / PIXEL_SIZE) * PIXEL_SIZE;
-    ctx.fillRect(x, y, 8, 8);
+    ctx.beginPath();
+    ctx.arc(c.x, c.y, scaleX(4), 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
   }
 }
 
-function draw(now = performance.now()) {
-  drawSky();
-  drawWater(now);
-  drawLand();
-  drawGoal();
-
-  if (bridges.length > 0) {
-    for (const bridge of bridges) {
-      strokeBridge(bridge.points);
-    }
-  } else if (stageIndex === 0) {
-    drawGuide();
-  }
-  if (drawing && drawPoints.length >= 2) {
-    strokeBridge(drawPoints, 0.72);
-  }
-
-  for (const person of people) {
-    if (!person.resolved && person.x > -24) drawSheep(person, now);
-  }
-  drawGoalDoorFrame();
-  drawParticles();
-}
-
-function loop(now) {
-  if (!playing) return;
-  const realDt = Math.min((now - lastFrameAt) / 1000, 0.04);
-  lastFrameAt = now;
-  const dt = realDt * speedMultiplier;
-  if (simulationStarted) {
-    gameTime += dt * 1000;
-    updatePeople(dt, gameTime);
-  }
-  draw(gameTime);
-  if (playing) frameId = requestAnimationFrame(loop);
-}
-
-canvas.addEventListener("pointerdown", handlePointerDown, { passive: false });
-canvas.addEventListener("pointermove", handlePointerMove, { passive: false });
-canvas.addEventListener("pointerup", handlePointerUp, { passive: false });
-canvas.addEventListener("pointercancel", handlePointerUp, { passive: false });
-playButton.addEventListener("click", () => {
-  if (!playing || simulationStarted) return;
-  simulationStarted = true;
-  lastFrameAt = performance.now();
-  gameTime = 0;
-  nextSpawnAt = 450;
-  statusText.textContent = "みんなが歩き始めた！";
-  updatePlayButton();
-});
-speedButton.addEventListener("click", () => {
-  speedMultiplier = speedMultiplier > 1 ? 1 : FAST_FORWARD_SPEED;
-  updateSpeedButton();
-});
-menuStartButton.addEventListener("click", openStageSelect);
-stageSelectButton.addEventListener("click", openStageSelect);
-howToButton.addEventListener("click", () => showScreen(howToScreen));
-stageBackButton.addEventListener("click", () => showScreen(mainScreen));
-howToBackButton.addEventListener("click", () => showScreen(mainScreen));
-nextStageButton.addEventListener("click", () => startStage(stageIndex + 1));
-retryButton.addEventListener("click", () => startStage(stageIndex));
-resultStageButton.addEventListener("click", openStageSelect);
-resetButton.addEventListener("click", () => startStage(stageIndex));
-
-setStageGeometry();
-resetGame();
-showScreen(mainScreen);
+// ===== 起動 =====
+window.addEventListener("DOMContentLoaded", init);

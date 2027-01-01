@@ -1,106 +1,93 @@
 <!doctype html>
 <html lang="ja">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
-    <meta name="theme-color" content="#101626" />
-    <title>羊の大移動</title>
-    <link rel="stylesheet" href="styles.css" />
-  </head>
-  <body>
-    <main class="app">
-      <section class="play-area" aria-label="羊の大移動ゲーム">
-        <div class="scene-top">
-          <div class="ink-meter">
-            <span>資源</span>
-            <progress id="inkProgress" max="100" value="100" aria-label="資源の残量"></progress>
-          </div>
-          <div class="scene-controls">
-            <div class="score-group">
-              <button class="stage-badge" id="stageSelectButton" type="button" aria-label="ステージ選択" title="ステージ選択">
-                <span>STAGE</span>
-                <strong id="stageLabel">01 / 10</strong>
-              </button>
-              <div class="goal-pill">
-                <span>ゴール</span>
-                <strong><b id="rescued">0</b><small> / 8</small></strong>
-              </div>
-            </div>
-            <button class="play-button" id="playButton" type="button" aria-label="ひつじを歩かせる" title="ひつじを歩かせる" disabled>START</button>
-            <button class="speed-button" id="speedButton" type="button" aria-label="早送り" aria-pressed="false" title="1.5倍速にする">▶ 1×</button>
-            <button class="reset-button" id="resetButton" type="button" aria-label="やり直す" title="やり直す">↺</button>
-          </div>
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#0d1117" />
+  <title>羊の大移動</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+
+  <!-- タイトル画面 -->
+  <div id="screen-title" class="screen active">
+    <div class="title-content">
+      <p class="kicker">PIXEL BRIDGE RESCUE</p>
+      <h1>羊の<br>大移動</h1>
+      <p class="subtitle">橋を描いて、ひつじをゴールへ。</p>
+      <button id="btn-start" class="btn-primary">はじめる</button>
+      <button id="btn-howto" class="btn-secondary">遊び方</button>
+    </div>
+  </div>
+
+  <!-- 遊び方画面 -->
+  <div id="screen-howto" class="screen">
+    <div class="howto-content">
+      <p class="kicker">HOW TO PLAY</p>
+      <h2>遊び方</h2>
+      <ul class="howto-list">
+        <li><span class="bullet">01</span>谷の上で指をドラッグして橋を描く</li>
+        <li><span class="bullet">02</span>橋は資源の限り何本でも描ける</li>
+        <li><span class="bullet">03</span>やり直しボタンで資源が全回復</li>
+        <li><span class="bullet">04</span>▶ を押すとひつじが歩き出す</li>
+        <li><span class="bullet">05</span>10匹中8匹がゴールに入ればクリア</li>
+        <li><span class="bullet">06</span>マグマに触れたらアウト</li>
+      </ul>
+      <button id="btn-howto-back" class="btn-secondary">戻る</button>
+    </div>
+  </div>
+
+  <!-- ステージ選択画面 -->
+  <div id="screen-stages" class="screen">
+    <div class="stages-content">
+      <p class="kicker">SELECT STAGE</p>
+      <h2>ステージ選択</h2>
+      <div id="stage-grid" class="stage-grid"></div>
+      <button id="btn-stages-back" class="btn-secondary">戻る</button>
+    </div>
+  </div>
+
+  <!-- ゲーム画面 -->
+  <div id="screen-game" class="screen">
+    <!-- ヘッダー -->
+    <div class="game-header">
+      <button id="btn-back" class="icon-btn" aria-label="戻る">←</button>
+      <div class="header-center">
+        <span class="stage-label" id="stage-label">STAGE 01</span>
+        <div class="ink-bar-wrap">
+          <div id="ink-bar" class="ink-bar"></div>
         </div>
+      </div>
+      <button id="btn-reset" class="icon-btn" aria-label="やり直す">↺</button>
+    </div>
 
-        <div class="canvas-wrap">
-          <canvas id="gameCanvas" width="900" height="560" aria-label="谷に橋を描き、ひつじを渡らせるゲーム"></canvas>
-          <div class="overlay" id="overlay">
-            <div class="overlay-card">
-              <section class="overlay-screen" id="mainScreen">
-                <div class="overlay-symbol" aria-hidden="true">▰</div>
-                <p class="overlay-kicker">PIXEL BRIDGE RESCUE</p>
-                <h2>羊の大移動</h2>
-                <p>線を描いて橋をつくり、<br />ひつじたちをゴールへ送り届けよう。</p>
-                <div class="button-stack">
-                  <button id="menuStartButton" type="button">スタート</button>
-                  <button class="secondary-button" id="howToButton" type="button">遊び方</button>
-                </div>
-                <span class="overlay-foot">全10ステージ / 8匹到着でクリア</span>
-              </section>
+    <!-- キャンバス -->
+    <canvas id="gameCanvas"></canvas>
 
-              <section class="overlay-screen" id="stageScreen" hidden>
-                <p class="overlay-kicker">SELECT A STAGE</p>
-                <h2>ステージ選択</h2>
-                <p>ステージをクリアすると、次が開きます。</p>
-                <div class="stage-grid" id="stageGrid"></div>
-                <button class="secondary-button back-button" id="stageBackButton" type="button">タイトルへ戻る</button>
-              </section>
+    <!-- フッター -->
+    <div class="game-footer">
+      <div class="goal-info">
+        <span class="goal-label">ゴール</span>
+        <span class="goal-count"><b id="rescued-count">0</b> / 8</span>
+      </div>
+      <div id="status-text" class="status-text">橋を描いてSTARTを押そう</div>
+      <button id="btn-play" class="btn-play">▶ START</button>
+    </div>
+  </div>
 
-              <section class="overlay-screen" id="howToScreen" hidden>
-                <p class="overlay-kicker">HOW TO PLAY</p>
-                <h2>遊び方</h2>
-                <ul class="howto-list">
-                  <li>ドラッグで線を描く。資源が残っていれば何本でも描ける。</li>
-                  <li>描いた線の上は歩ける。</li>
-                  <li>坂や複数の穴など、地形はステージごとに変わる。</li>
-                  <li>資源には上限があり、やり直すと全量回復。</li>
-                  <li>準備ができたら「▶」を押すとひつじが歩き始める。</li>
-                  <li>「1×」ボタンで1.5倍速に切り替え。</li>
-                  <li>地面や別の橋の上なら、どこからでも描き始められる。</li>
-                  <li>道が途中で途切れても渡るが、先がなければひつじは落ちる。</li>
-                  <li>地面にも橋にもつながらない線は残らず、資源も減らない。</li>
-                  <li>足が赤いマグマに触れたらアウト。</li>
-                  <li>10匹中8匹が家に入ればクリア。</li>
-                </ul>
-                <button class="secondary-button back-button" id="howToBackButton" type="button">タイトルへ戻る</button>
-              </section>
+  <!-- クリア/失敗画面 -->
+  <div id="screen-result" class="screen">
+    <div class="result-content">
+      <p class="kicker" id="result-kicker">STAGE 01 CLEAR</p>
+      <h2 id="result-title">クリア！</h2>
+      <p id="result-message"></p>
+      <div class="result-stars" id="result-stars"></div>
+      <button id="btn-next" class="btn-primary" style="display:none">次のステージ</button>
+      <button id="btn-retry" class="btn-secondary">もう一度</button>
+      <button id="btn-result-stages" class="btn-secondary">ステージ選択</button>
+    </div>
+  </div>
 
-              <section class="overlay-screen" id="resultScreen" hidden>
-                <p class="overlay-kicker" id="resultKicker">STAGE CLEAR</p>
-                <h2 id="resultTitle">クリア！</h2>
-                <p id="resultMessage"></p>
-                <div class="button-stack">
-                  <button id="nextStageButton" type="button" hidden>次のステージ</button>
-                  <button class="secondary-button" id="retryButton" type="button">もう一度</button>
-                  <button class="secondary-button" id="resultStageButton" type="button">ステージ選択</button>
-                </div>
-              </section>
-            </div>
-          </div>
-        </div>
-
-        <footer class="bottom-bar">
-          <div class="goal-copy">
-            <span class="goal-dot"></span>
-            <span id="statusText">橋は何度でも描き直せます</span>
-          </div>
-          <div class="rule-hints">
-            <span class="control-hint"><span class="mouse-icon">↗</span> ドラッグして橋を描く</span>
-            <span class="water-hint"><i aria-hidden="true"></i>足がマグマに触れたらアウト</span>
-          </div>
-        </footer>
-      </section>
-    </main>
-    <script src="game.js"></script>
-  </body>
+  <script src="game.js"></script>
+</body>
 </html>
