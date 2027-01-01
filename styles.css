@@ -272,6 +272,8 @@ html, body {
   overflow-y: hidden;
   -webkit-overflow-scrolling: touch;
   position: relative;
+  min-height: 0;
+  display: flex;
 }
 
 .game-header {
@@ -345,14 +347,12 @@ html, body {
 }
 
 #gameCanvas {
-  flex: 1;
   display: block;
-  width: 100%;
-  min-width: 100%;
-  min-height: 0;
+  height: 100%;
   touch-action: pan-x pan-y;
   cursor: crosshair;
   image-rendering: pixelated;
+  flex-shrink: 0;
 }
 
 .game-footer {

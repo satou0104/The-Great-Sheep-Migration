@@ -143,16 +143,19 @@ function resizeCanvas() {
   const container = canvas.parentElement;
   const rect = container.getBoundingClientRect();
   
-  // 横幅はワイド画面に対応（論理幅1800に対して十分な表示幅を確保）
-  const minWidth = Math.max(rect.width, rect.height * (LW / LH));
+  // 横幅は論理幅1800に対してアスペクト比を維持
+  // 縦画面でも横スクロール前提で横幅を確保
+  const aspectRatio = LW / LH;
+  const canvasHeight = rect.height;
+  const canvasWidth = canvasHeight * aspectRatio;
   
-  canvas.width  = Math.round(minWidth * devicePixelRatio);
-  canvas.height = Math.round(rect.height * devicePixelRatio);
+  canvas.width  = Math.round(canvasWidth * devicePixelRatio);
+  canvas.height = Math.round(canvasHeight * devicePixelRatio);
   
-  canvas.style.width  = minWidth + "px";
-  canvas.style.height = rect.height + "px";
+  canvas.style.width  = canvasWidth + "px";
+  canvas.style.height = canvasHeight + "px";
   
-  scale = (canvas.width / LW);
+  scale = canvas.width / LW;
   if (phase === "game") drawFrame(lastFrame || performance.now());
 }
 
