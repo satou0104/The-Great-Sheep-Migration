@@ -1,0 +1,9 @@
+{
+  "appId": "com.satou0104.sheepmigration",
+  "appName": "羊の大移動",
+  "webDir": "www",
+  "ios": {
+    "contentInset": "always",
+    "backgroundColor": "#14202d"
+  }
+}

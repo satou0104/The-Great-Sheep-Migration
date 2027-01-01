@@ -1,0 +1,47 @@
+workflows:
+  ios-app:
+    name: iOS App Store Build
+    instance_type: mac_mini_m1
+    integrations:
+      app_store_connect: codemagic
+    environment:
+      ios_signing:
+        distribution_type: app_store
+        bundle_identifier: com.satou0104.sheepmigration
+      vars:
+        XCODE_WORKSPACE: "ios/App/App.xcworkspace"
+        XCODE_SCHEME: "App"
+    scripts:
+      - name: Install dependencies
+        script: |
+          cd sheep-migration
+          npm install
+      - name: Capacitor sync
+        script: |
+          cd sheep-migration
+          npx cap sync ios
+      - name: Copy www files
+        script: |
+          cd sheep-migration
+          cp index.html www/
+          cp game.js www/
+          cp styles.css www/
+      - name: CocoaPods install
+        script: |
+          cd sheep-migration/ios/App
+          pod install
+      - name: Increment build number
+        script: |
+          cd sheep-migration/ios/App
+          agvtool new-version -all $(($(date +%s) / 60))
+      - name: Build iOS
+        script: |
+          xcode-project build-ipa \
+            --workspace "$XCODE_WORKSPACE" \
+            --scheme "$XCODE_SCHEME"
+    artifacts:
+      - build/ios/ipa/*.ipa
+    publishing:
+      app_store_connect:
+        auth: integration
+        submit_to_testflight: true
