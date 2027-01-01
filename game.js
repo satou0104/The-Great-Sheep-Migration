@@ -953,13 +953,17 @@ function drawGround() {
     ctx.fillStyle = grad;
     ctx.fill();
 
-    // === 土の質感（ノイズ風） ===
+    // === 土の質感（固定ノイズ） ===
     ctx.save();
     ctx.globalAlpha = 0.15;
-    for (let i = 0; i < 80; i++) {
-      const rx = ax + (bx - ax) * Math.random();
-      const ry = ay + Math.random() * scaleY(40);
-      ctx.fillStyle = Math.random() > 0.5 ? "#2a3a28" : "#3a4a38";
+    const noiseCount = 50;
+    for (let i = 0; i < noiseCount; i++) {
+      const seed = (stageIdx * 1000 + seg[0] * 10 + i);
+      const tx = (seed * 137) % 1000 / 1000;
+      const ty = (seed * 213) % 1000 / 1000;
+      const rx = ax + (bx - ax) * tx;
+      const ry = ay + scaleY(40) * ty;
+      ctx.fillStyle = (seed % 2 === 0) ? "#2a3a28" : "#3a4a38";
       ctx.fillRect(rx, ry, scaleX(2), scaleY(2));
     }
     ctx.restore();
@@ -994,11 +998,13 @@ function drawGround() {
 
     ctx.restore();
 
-    // === 草の芽（ランダム配置） ===
+    // === 草の芽（固定位置） ===
     ctx.save();
-    for (let i = 0; i < (bx - ax) / scaleX(40); i++) {
-      const gx = ax + i * scaleX(40) + Math.random() * scaleX(20);
-      const gy = ay + ((by - ay) / (bx - ax)) * (gx - ax);
+    const grassCount = Math.floor((x1 - x0) / 80);
+    for (let i = 0; i < grassCount; i++) {
+      const t = (i + 0.5) / grassCount;
+      const gx = scaleX(x0 + (x1 - x0) * t);
+      const gy = scaleY(y0 + (y1 - y0) * t);
       
       ctx.strokeStyle = "#6abf7b";
       ctx.lineWidth = scaleX(1.5);
@@ -1014,13 +1020,18 @@ function drawGround() {
     }
     ctx.restore();
 
-    // === 岩（ところどころ） ===
+    // === 岩（固定位置） ===
     ctx.save();
-    for (let i = 0; i < (bx - ax) / scaleX(200); i++) {
-      const rx = ax + i * scaleX(200) + Math.random() * scaleX(80);
-      const ry = ay + ((by - ay) / (bx - ax)) * (rx - ax) + scaleY(8);
-      const rw = scaleX(8 + Math.random() * 6);
-      const rh = scaleY(6 + Math.random() * 4);
+    const rockCount = Math.floor((x1 - x0) / 300);
+    for (let i = 0; i < rockCount; i++) {
+      const t = (i + 0.3) / rockCount;
+      const rx = scaleX(x0 + (x1 - x0) * t);
+      const ry = scaleY(y0 + (y1 - y0) * t) + scaleY(8);
+      
+      // 固定サイズ（ステージインデックスベース）
+      const seed = stageIdx * 100 + i;
+      const rw = scaleX(8 + (seed % 4) * 1.5);
+      const rh = scaleY(6 + (seed % 3) * 1.5);
       
       // 岩の影
       ctx.fillStyle = "rgba(0,0,0,0.3)";
