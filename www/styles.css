@@ -128,17 +128,9 @@ body {
 button { font: inherit; }
 
 .app {
-  width: 100%;
-  max-width: 980px;
+  width: min(980px, calc(100% - 36px));
   margin: 0 auto;
-  padding: 0;
-}
-
-@media (min-width: 601px) {
-  .app {
-    width: calc(100% - 36px);
-    padding: 26px 0 20px;
-  }
+  padding: 26px 0 20px;
 }
 
 .score-group {
@@ -209,13 +201,6 @@ button { font: inherit; }
   border-radius: 0;
   background: #202c38;
   box-shadow: 6px 6px 0 #0b1119;
-}
-
-@media (max-width: 600px) {
-  .play-area {
-    border-width: 1px;
-    box-shadow: 3px 3px 0 #0b1119;
-  }
 }
 
 .scene-top {
@@ -319,8 +304,6 @@ button { font: inherit; }
   overflow: hidden;
   background: #78b7c5;
   aspect-ratio: 900 / 560;
-  width: 100%;
-  height: auto;
 }
 
 canvas {
@@ -468,11 +451,7 @@ canvas {
 }
 
 @media (max-width: 600px) {
-  .app { 
-    width: 100%; 
-    padding: 0;
-    margin: 0;
-  }
+  .app { width: 100%; padding: 0; margin: 0; }
   .play-area { border-width: 1px; box-shadow: 3px 3px 0 #0b1119; }
   .scene-top { flex-wrap: wrap; min-height: 0; gap: 6px; padding: 8px 10px; }
   .ink-meter { flex: 1 1 100%; gap: 8px; font-size: 11px; }
