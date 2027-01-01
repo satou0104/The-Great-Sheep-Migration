@@ -43,7 +43,7 @@ const SPAWN_INTERVAL = 1800;
 const DOOR_X = 820;
 const DOOR_ENTRY_X = 800;
 const ENTRY_DURATION = 620;
-const PIXEL_SIZE = 2;
+const PIXEL_SIZE = 1;
 const stages = [
   {
     title: "はじめの谷", theme: "SLOPE", left: 352, right: 592,
@@ -105,7 +105,6 @@ let highestUnlockedStage = Number.isInteger(savedUnlockedStage)
   ? Math.min(stages.length, Math.max(1, savedUnlockedStage))
   : 1;
 
-ctx.scale(1 / PIXEL_SIZE, 1 / PIXEL_SIZE);
 ctx.imageSmoothingEnabled = false;
 
 let stageIndex = 0;
@@ -927,10 +926,10 @@ function loop(now) {
   if (playing) frameId = requestAnimationFrame(loop);
 }
 
-canvas.addEventListener("pointerdown", handlePointerDown);
-canvas.addEventListener("pointermove", handlePointerMove);
-canvas.addEventListener("pointerup", handlePointerUp);
-canvas.addEventListener("pointercancel", handlePointerUp);
+canvas.addEventListener("pointerdown", handlePointerDown, { passive: false });
+canvas.addEventListener("pointermove", handlePointerMove, { passive: false });
+canvas.addEventListener("pointerup", handlePointerUp, { passive: false });
+canvas.addEventListener("pointercancel", handlePointerUp, { passive: false });
 playButton.addEventListener("click", () => {
   if (!playing || simulationStarted) return;
   simulationStarted = true;

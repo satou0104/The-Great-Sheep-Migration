@@ -125,7 +125,7 @@ body {
   overflow-x: hidden;
 }
 
-button { font: inherit; }
+button { font: inherit; touch-action: manipulation; -webkit-appearance: none; }
 
 .app {
   width: min(980px, calc(100% - 36px));
@@ -324,6 +324,7 @@ canvas {
   display: grid;
   place-items: center;
   overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
   background: rgba(13, 22, 31, 0.68);
   opacity: 1;
   transition: opacity 0.25s ease;
