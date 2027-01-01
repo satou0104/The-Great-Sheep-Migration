@@ -344,47 +344,83 @@ function polyLen(pts) {
 }
 
 // ===== ポインターイベント =====
+let pointerStartX = 0;
+let pointerStartY = 0;
+let isHorizontalScroll = false;
+
 function onPointerDown(e) {
   if (phase !== "game" || running) return;
   if (e.button !== undefined && e.button !== 0) return;
-  e.preventDefault();
+
+  pointerStartX = e.clientX;
+  pointerStartY = e.clientY;
+  isHorizontalScroll = false;
 
   const pt = toLogical(e.clientX, e.clientY);
   const lavaY = LH * LAVA_Y_RATIO;
 
   // 描画可能エリア判定（マグマより上かつ画面内）
-  if (pt.y >= lavaY || pt.y < 0 || pt.x < 0 || pt.x > LW) return;
+  if (pt.y >= lavaY || pt.y < 0 || pt.x < 0 || pt.x > LW) {
+    // 描画不可エリアではスクロールを許可
+    return;
+  }
   if (inkUsed >= inkBudget) {
     updateStatus("資源切れ！↺でやり直すと回復します");
     return;
   }
 
+  // ここでは preventDefault しない（スクロール判定のため）
   isDrawing = true;
   drawPts = [pt];
-  canvas.setPointerCapture(e.pointerId);
 }
 
 function onPointerMove(e) {
   if (!isDrawing) return;
-  e.preventDefault();
-  const pt = toLogical(e.clientX, e.clientY);
 
+  // 移動距離を計算
+  const dx = Math.abs(e.clientX - pointerStartX);
+  const dy = Math.abs(e.clientY - pointerStartY);
+
+  // 横移動が縦移動より大きい場合はスクロールと判定
+  if (!isHorizontalScroll && dx > dy && dx > 10) {
+    isHorizontalScroll = true;
+    isDrawing = false;
+    drawPts = [];
+    return;
+  }
+
+  // 明確に縦移動または短距離なら描画モード
+  if (!isHorizontalScroll && (dy > 5 || drawPts.length > 1)) {
+    e.preventDefault(); // 描画が確定したらスクロールを防止
+    canvas.setPointerCapture(e.pointerId);
+  } else if (isHorizontalScroll) {
+    return; // スクロールモードでは何もしない
+  }
+
+  const pt = toLogical(e.clientX, e.clientY);
   const prev = drawPts[drawPts.length - 1];
-  const dx = pt.x - prev.x, dy = pt.y - prev.y;
-  const dist = Math.hypot(dx, dy);
+  const pdx = pt.x - prev.x, pdy = pt.y - prev.y;
+  const dist = Math.hypot(pdx, pdy);
   if (dist < 3) return;
 
   const remaining = inkBudget - inkUsed - polyLen(drawPts);
   if (remaining <= 0) { isDrawing = false; return; }
 
   const frac = Math.min(1, remaining / dist);
-  drawPts.push({ x: prev.x + dx * frac, y: prev.y + dy * frac });
+  drawPts.push({ x: prev.x + pdx * frac, y: prev.y + pdy * frac });
   updateInkBar();
 }
 
 function onPointerUp(e) {
+  if (isHorizontalScroll) {
+    isHorizontalScroll = false;
+    isDrawing = false;
+    drawPts = [];
+    return;
+  }
+
   if (!isDrawing) return;
-  e.preventDefault();
+  
   isDrawing = false;
   if (canvas.hasPointerCapture(e.pointerId)) canvas.releasePointerCapture(e.pointerId);
 
@@ -641,31 +677,119 @@ function render(now) {
 }
 
 function drawBackground(W, H, now) {
-  // グラデーション空
-  const grad = ctx.createLinearGradient(0, 0, 0, H * 0.72);
-  grad.addColorStop(0, "#1a2744");
-  grad.addColorStop(1, "#2d5a3d");
+  // === 多層グラデーション空 ===
+  const grad = ctx.createLinearGradient(0, 0, 0, H * 0.75);
+  grad.addColorStop(0, "#1a1f3a");
+  grad.addColorStop(0.3, "#2d4263");
+  grad.addColorStop(0.6, "#c197d2");
+  grad.addColorStop(1, "#e8c3d5");
   ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, W, H * 0.72);
+  ctx.fillRect(0, 0, W, H * 0.75);
 
-  // 雲（ワイド画面用に配置追加）
-  drawCloud(180, 70, 1.1, now);
-  drawCloud(520, 90, 0.85, now);
-  drawCloud(950, 55, 0.95, now);
-  drawCloud(1320, 80, 0.75, now);
-  drawCloud(1580, 65, 1.0, now);
+  // === 太陽/月 ===
+  const sunX = W * 0.85;
+  const sunY = H * 0.15;
+  const sunR = scaleX(60);
+
+  // 後光
+  ctx.save();
+  ctx.globalAlpha = 0.15;
+  for (let i = 0; i < 3; i++) {
+    const grad2 = ctx.createRadialGradient(sunX, sunY, 0, sunX, sunY, sunR * (3 + i));
+    grad2.addColorStop(0, "#ffd93d");
+    grad2.addColorStop(1, "transparent");
+    ctx.fillStyle = grad2;
+    ctx.beginPath();
+    ctx.arc(sunX, sunY, sunR * (3 + i), 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+
+  // 太陽本体
+  const sunGrad = ctx.createRadialGradient(sunX, sunY, 0, sunX, sunY, sunR);
+  sunGrad.addColorStop(0, "#fff9e6");
+  sunGrad.addColorStop(0.6, "#ffd93d");
+  sunGrad.addColorStop(1, "#ffb347");
+  ctx.fillStyle = sunGrad;
+  ctx.shadowColor = "rgba(255, 217, 61, 0.8)";
+  ctx.shadowBlur = scaleX(40);
+  ctx.beginPath();
+  ctx.arc(sunX, sunY, sunR, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.shadowBlur = 0;
+
+  // === 遠景の山（パララックス効果） ===
+  const scrollOffset = canvas.parentElement.scrollLeft || 0;
+  const parallaxFar = scrollOffset * 0.1;
+  const parallaxMid = scrollOffset * 0.3;
+
+  // 最遠景の山
+  ctx.save();
+  ctx.globalAlpha = 0.25;
+  ctx.fillStyle = "#4a5a7a";
+  ctx.beginPath();
+  ctx.moveTo(-parallaxFar, H * 0.5);
+  for (let i = 0; i <= 10; i++) {
+    const x = (W / 10) * i - parallaxFar;
+    const y = H * 0.5 - Math.sin(i * 0.8) * scaleY(40) - scaleY(30);
+    ctx.lineTo(x, y);
+  }
+  ctx.lineTo(W * 2, H * 0.75);
+  ctx.lineTo(-parallaxFar, H * 0.75);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+
+  // 中景の山
+  ctx.save();
+  ctx.globalAlpha = 0.4;
+  ctx.fillStyle = "#3d4a66";
+  ctx.beginPath();
+  ctx.moveTo(-parallaxMid, H * 0.58);
+  for (let i = 0; i <= 12; i++) {
+    const x = (W / 12) * i - parallaxMid;
+    const y = H * 0.58 - Math.sin(i * 1.2 + 0.5) * scaleY(60) - scaleY(40);
+    ctx.lineTo(x, y);
+  }
+  ctx.lineTo(W * 2, H * 0.75);
+  ctx.lineTo(-parallaxMid, H * 0.75);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+
+  // === 雲（立体的、パララックス） ===
+  const cloudParallax = scrollOffset * 0.15;
+  drawCloud(180 - cloudParallax * 0.8, 70, 1.1, now);
+  drawCloud(520 - cloudParallax * 0.6, 90, 0.85, now);
+  drawCloud(950 - cloudParallax * 0.4, 55, 0.95, now);
+  drawCloud(1320 - cloudParallax * 0.5, 80, 0.75, now);
+  drawCloud(1580 - cloudParallax * 0.7, 65, 1.0, now);
+
+  // === キラキラパーティクル（空気感） ===
+  ctx.save();
+  ctx.globalAlpha = 0.4;
+  for (let i = 0; i < 15; i++) {
+    const px = ((i * 137 + now * 0.01) % (W * 1.2)) - W * 0.1;
+    const py = ((i * 213 + now * 0.005) % (H * 0.6));
+    const pulse = Math.sin(now * 0.003 + i) * 0.5 + 0.5;
+    ctx.fillStyle = `rgba(255, 255, 255, ${pulse * 0.6})`;
+    ctx.beginPath();
+    ctx.arc(px, py, scaleX(2), 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
 }
 
 function drawCloud(lx, ly, sc, now) {
-  const cx = scaleX(lx + Math.sin(now * 0.0003) * 12);
-  const cy = scaleY(ly);
-  const r  = scaleX(45 * sc);
+  const cx = scaleX(lx + Math.sin(now * 0.0002) * 20);
+  const cy = scaleY(ly + Math.cos(now * 0.00015) * 10);
+  const r  = scaleX(50 * sc);
 
   ctx.save();
-  ctx.globalAlpha = 0.3;
-
-  // 雲の影
-  ctx.fillStyle = "#a8c0d0";
+  
+  // 雲の影（より濃く）
+  ctx.globalAlpha = 0.4;
+  ctx.fillStyle = "#7a8ba0";
   for (const [ox, oy, rr] of [
     [0, 0, r], 
     [-r * 0.75, r * 0.35, r * 0.75], 
@@ -675,13 +799,12 @@ function drawCloud(lx, ly, sc, now) {
     [0, r * 0.75, r * 0.5]
   ]) {
     ctx.beginPath();
-    ctx.arc(cx + ox, cy + oy + scaleY(6), rr, 0, Math.PI * 2);
+    ctx.arc(cx + ox, cy + oy + scaleY(8), rr, 0, Math.PI * 2);
     ctx.fill();
   }
 
-  // 雲本体
-  ctx.globalAlpha = 0.5;
-  ctx.fillStyle = "#e8f4f8";
+  // 雲本体（グラデーション）
+  ctx.globalAlpha = 0.7;
   for (const [ox, oy, rr] of [
     [0, 0, r], 
     [-r * 0.75, r * 0.35, r * 0.75], 
@@ -690,16 +813,30 @@ function drawCloud(lx, ly, sc, now) {
     [r * 0.4, r * 0.6, r * 0.6],
     [0, r * 0.75, r * 0.5]
   ]) {
+    const cloudGrad = ctx.createRadialGradient(
+      cx + ox, cy + oy, 0,
+      cx + ox, cy + oy, rr
+    );
+    cloudGrad.addColorStop(0, "#ffffff");
+    cloudGrad.addColorStop(0.6, "#f0f4f8");
+    cloudGrad.addColorStop(1, "rgba(240, 244, 248, 0.5)");
+    ctx.fillStyle = cloudGrad;
     ctx.beginPath();
     ctx.arc(cx + ox, cy + oy, rr, 0, Math.PI * 2);
     ctx.fill();
   }
 
-  // ハイライト
-  ctx.globalAlpha = 0.35;
-  ctx.fillStyle = "#fff";
+  // ハイライト（より明るく）
+  ctx.globalAlpha = 0.6;
+  const highlightGrad = ctx.createRadialGradient(
+    cx - r * 0.3, cy - r * 0.3, 0,
+    cx - r * 0.3, cy - r * 0.3, r * 0.5
+  );
+  highlightGrad.addColorStop(0, "rgba(255, 255, 255, 0.9)");
+  highlightGrad.addColorStop(1, "transparent");
+  ctx.fillStyle = highlightGrad;
   ctx.beginPath();
-  ctx.arc(cx - r * 0.3, cy - r * 0.3, r * 0.4, 0, Math.PI * 2);
+  ctx.arc(cx - r * 0.3, cy - r * 0.3, r * 0.5, 0, Math.PI * 2);
   ctx.fill();
 
   ctx.restore();
@@ -707,32 +844,91 @@ function drawCloud(lx, ly, sc, now) {
 
 function drawLava(W, H, now) {
   const lavaY = H * LAVA_Y_RATIO;
-  // マグマ本体
+  
+  // === マグマ本体（より鮮やかなグラデーション） ===
   const lavaGrad = ctx.createLinearGradient(0, lavaY, 0, H);
-  lavaGrad.addColorStop(0, "#ff4500");
-  lavaGrad.addColorStop(0.4, "#cc2200");
-  lavaGrad.addColorStop(1, "#880000");
+  lavaGrad.addColorStop(0, "#ff6347");
+  lavaGrad.addColorStop(0.3, "#ff4500");
+  lavaGrad.addColorStop(0.6, "#dc143c");
+  lavaGrad.addColorStop(1, "#8b0000");
   ctx.fillStyle = lavaGrad;
   ctx.fillRect(0, lavaY, W, H - lavaY);
 
-  // 波
+  // === 熱気の波紋（大きな波） ===
   ctx.save();
-  ctx.globalAlpha = 0.6;
-  const waveOffset = (now * 0.05) % scaleX(60);
-  for (let i = 0; i < 20; i++) {
-    const wx = (i * scaleX(60) - waveOffset + W * 2) % W;
-    const wy = lavaY + scaleY(4 + (i % 3) * 10);
-    ctx.fillStyle = i % 2 ? "#ff7722" : "#ffaa44";
-    ctx.fillRect(wx, wy, scaleX(28), scaleY(4));
+  ctx.globalAlpha = 0.4;
+  const bigWaveOffset = (now * 0.03) % scaleX(120);
+  for (let i = 0; i < 15; i++) {
+    const wx = (i * scaleX(120) - bigWaveOffset + W * 2) % (W * 1.5);
+    const wy = lavaY + scaleY(8 + Math.sin(now * 0.002 + i) * 6);
+    const waveGrad = ctx.createRadialGradient(wx, wy, 0, wx, wy, scaleX(60));
+    waveGrad.addColorStop(0, "#ff8c00");
+    waveGrad.addColorStop(0.5, "#ff6347");
+    waveGrad.addColorStop(1, "transparent");
+    ctx.fillStyle = waveGrad;
+    ctx.beginPath();
+    ctx.ellipse(wx, wy, scaleX(50), scaleY(8), 0, 0, Math.PI * 2);
+    ctx.fill();
   }
   ctx.restore();
 
-  // 境界グロー
-  const glowGrad = ctx.createLinearGradient(0, lavaY - scaleY(12), 0, lavaY + scaleY(4));
+  // === 泡（動的） ===
+  ctx.save();
+  for (let i = 0; i < 20; i++) {
+    const bx = ((i * 97 + now * 0.05) % (W * 1.2));
+    const by = lavaY + ((i * 53 + now * 0.03) % (H - lavaY - scaleY(30)));
+    const br = scaleX(3 + (i % 3) * 2);
+    const pulse = Math.sin(now * 0.004 + i) * 0.3 + 0.7;
+    
+    ctx.globalAlpha = pulse * 0.5;
+    const bubbleGrad = ctx.createRadialGradient(bx, by, 0, bx, by, br);
+    bubbleGrad.addColorStop(0, "#ffff99");
+    bubbleGrad.addColorStop(0.5, "#ff8c00");
+    bubbleGrad.addColorStop(1, "transparent");
+    ctx.fillStyle = bubbleGrad;
+    ctx.beginPath();
+    ctx.arc(bx, by, br, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+
+  // === 波（細かい） ===
+  ctx.save();
+  ctx.globalAlpha = 0.6;
+  const waveOffset = (now * 0.05) % scaleX(60);
+  for (let i = 0; i < 30; i++) {
+    const wx = (i * scaleX(60) - waveOffset + W * 2) % W;
+    const wy = lavaY + scaleY(4 + (i % 3) * 10);
+    ctx.fillStyle = i % 2 ? "#ff7722" : "#ffaa44";
+    ctx.beginPath();
+    ctx.rect(wx, wy, scaleX(28), scaleY(4));
+    ctx.fill();
+  }
+  ctx.restore();
+
+  // === 境界グロー（強化） ===
+  const glowGrad = ctx.createLinearGradient(0, lavaY - scaleY(20), 0, lavaY + scaleY(8));
   glowGrad.addColorStop(0, "rgba(255,100,0,0)");
-  glowGrad.addColorStop(1, "rgba(255,100,0,0.5)");
+  glowGrad.addColorStop(0.5, "rgba(255,100,0,0.6)");
+  glowGrad.addColorStop(1, "rgba(255,100,0,0.3)");
   ctx.fillStyle = glowGrad;
-  ctx.fillRect(0, lavaY - scaleY(12), W, scaleY(16));
+  ctx.fillRect(0, lavaY - scaleY(20), W, scaleY(28));
+
+  // === 飛沫パーティクル ===
+  ctx.save();
+  for (let i = 0; i < 12; i++) {
+    const px = ((i * 127 + now * 0.08) % (W * 1.1));
+    const jumpHeight = Math.abs(Math.sin(now * 0.006 + i * 0.5)) * scaleY(30);
+    const py = lavaY - jumpHeight;
+    const pr = scaleX(2 + (i % 2));
+    
+    ctx.globalAlpha = (1 - jumpHeight / scaleY(30)) * 0.7;
+    ctx.fillStyle = "#ff6347";
+    ctx.beginPath();
+    ctx.arc(px, py, pr, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
 }
 
 function drawGround() {
@@ -742,34 +938,109 @@ function drawGround() {
     const bx = scaleX(x1), by = scaleY(y1);
     const H  = canvas.height;
 
-    // 地面の塗り
+    // === 地面の塗り（より深いグラデーション） ===
     ctx.beginPath();
     ctx.moveTo(ax, ay);
     ctx.lineTo(bx, by);
     ctx.lineTo(bx, H);
     ctx.lineTo(ax, H);
     ctx.closePath();
-    const grad = ctx.createLinearGradient(0, ay, 0, ay + scaleY(40));
-    grad.addColorStop(0, "#4a7c59");
-    grad.addColorStop(0.3, "#3d6b4a");
+    const grad = ctx.createLinearGradient(0, ay, 0, ay + scaleY(60));
+    grad.addColorStop(0, "#5a8a6e");
+    grad.addColorStop(0.2, "#4a7c59");
+    grad.addColorStop(0.5, "#3d6b4a");
     grad.addColorStop(1, "#2a4d35");
     ctx.fillStyle = grad;
     ctx.fill();
 
-    // 草の縁
+    // === 土の質感（ノイズ風） ===
+    ctx.save();
+    ctx.globalAlpha = 0.15;
+    for (let i = 0; i < 80; i++) {
+      const rx = ax + (bx - ax) * Math.random();
+      const ry = ay + Math.random() * scaleY(40);
+      ctx.fillStyle = Math.random() > 0.5 ? "#2a3a28" : "#3a4a38";
+      ctx.fillRect(rx, ry, scaleX(2), scaleY(2));
+    }
+    ctx.restore();
+
+    // === 草の縁（豊か） ===
+    ctx.save();
+    ctx.lineCap = "round";
+    
+    // 草の影
+    ctx.beginPath();
+    ctx.moveTo(ax, ay + scaleY(2));
+    ctx.lineTo(bx, by + scaleY(2));
+    ctx.lineWidth = scaleY(8);
+    ctx.strokeStyle = "#3d6b4a";
+    ctx.stroke();
+
+    // 草本体（光沢）
     ctx.beginPath();
     ctx.moveTo(ax, ay);
     ctx.lineTo(bx, by);
-    ctx.lineWidth = scaleY(5);
-    ctx.strokeStyle = "#6abf7b";
+    ctx.lineWidth = scaleY(6);
+    ctx.strokeStyle = "#7fcf8f";
     ctx.stroke();
 
+    // 草のハイライト
     ctx.beginPath();
-    ctx.moveTo(ax, ay + scaleY(5));
-    ctx.lineTo(bx, by + scaleY(5));
-    ctx.lineWidth = scaleY(3);
-    ctx.strokeStyle = "#3d6b4a";
+    ctx.moveTo(ax, ay - scaleY(1));
+    ctx.lineTo(bx, by - scaleY(1));
+    ctx.lineWidth = scaleY(2);
+    ctx.strokeStyle = "#a0e0a8";
     ctx.stroke();
+
+    ctx.restore();
+
+    // === 草の芽（ランダム配置） ===
+    ctx.save();
+    for (let i = 0; i < (bx - ax) / scaleX(40); i++) {
+      const gx = ax + i * scaleX(40) + Math.random() * scaleX(20);
+      const gy = ay + ((by - ay) / (bx - ax)) * (gx - ax);
+      
+      ctx.strokeStyle = "#6abf7b";
+      ctx.lineWidth = scaleX(1.5);
+      ctx.beginPath();
+      ctx.moveTo(gx, gy);
+      ctx.lineTo(gx - scaleX(2), gy - scaleY(8));
+      ctx.stroke();
+      
+      ctx.beginPath();
+      ctx.moveTo(gx, gy);
+      ctx.lineTo(gx + scaleX(2), gy - scaleY(6));
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // === 岩（ところどころ） ===
+    ctx.save();
+    for (let i = 0; i < (bx - ax) / scaleX(200); i++) {
+      const rx = ax + i * scaleX(200) + Math.random() * scaleX(80);
+      const ry = ay + ((by - ay) / (bx - ax)) * (rx - ax) + scaleY(8);
+      const rw = scaleX(8 + Math.random() * 6);
+      const rh = scaleY(6 + Math.random() * 4);
+      
+      // 岩の影
+      ctx.fillStyle = "rgba(0,0,0,0.3)";
+      ctx.beginPath();
+      ctx.ellipse(rx, ry + rh * 0.6, rw * 0.6, rh * 0.3, 0, 0, Math.PI * 2);
+      ctx.fill();
+      
+      // 岩本体
+      ctx.fillStyle = "#5a5a5a";
+      ctx.beginPath();
+      ctx.ellipse(rx, ry, rw, rh, 0, 0, Math.PI * 2);
+      ctx.fill();
+      
+      // 岩のハイライト
+      ctx.fillStyle = "#8a8a8a";
+      ctx.beginPath();
+      ctx.ellipse(rx - rw * 0.2, ry - rh * 0.2, rw * 0.4, rh * 0.3, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
   }
 }
 
@@ -1080,72 +1351,159 @@ function drawSheep(p, now) {
 
   const sc = scaleX(1);
   const legSwing = moving ? Math.sin(now * 0.008 + p.phase) * 4 * sc : 0;
+  const bodyBounce = moving ? Math.sin(now * 0.016 + p.phase) * 2 * sc : 0;
 
-  // 脚
-  ctx.fillStyle = "#c8a882";
+  // === 影（濃く、ぼかし） ===
+  ctx.save();
+  ctx.globalAlpha = 0.35;
+  ctx.fillStyle = "#000";
+  ctx.filter = `blur(${scaleX(3)}px)`;
+  ctx.beginPath();
+  ctx.ellipse(0, 11 * sc, 16 * sc, 4 * sc, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.filter = "none";
+  ctx.restore();
+
+  // === 脚（より細く） ===
   for (const [ox, oy] of [
     [-7 + legSwing,  0], [-2 - legSwing, 0],
     [ 4 + legSwing,  0], [ 9 - legSwing, 0]
   ]) {
-    ctx.fillRect(ox * sc, oy * sc, 3 * sc, 10 * sc);
+    // 脚の影
+    ctx.fillStyle = "#a88862";
+    ctx.fillRect((ox + 0.5) * sc, oy * sc, 2.5 * sc, 10 * sc);
+    // 脚本体
+    ctx.fillStyle = "#c8a882";
+    ctx.fillRect(ox * sc, oy * sc, 2.5 * sc, 10 * sc);
+    // ひづめ
+    ctx.fillStyle = "#8b7355";
+    ctx.fillRect(ox * sc, 9 * sc, 2.5 * sc, 1.5 * sc);
   }
 
-  // 影
-  ctx.fillStyle = "rgba(0,0,0,0.2)";
+  // === 体（羊毛、立体的なグラデーション） ===
+  ctx.save();
+  ctx.translate(0, bodyBounce);
+  
+  // 体の影側
+  ctx.fillStyle = "#d5d0c0";
   ctx.beginPath();
-  ctx.ellipse(0, 11 * sc, 14 * sc, 3 * sc, 0, 0, Math.PI * 2);
+  ctx.ellipse(1 * sc, -10 * sc, 15 * sc, 11 * sc, 0, 0, Math.PI * 2);
   ctx.fill();
 
-  // 体（羊毛）
-  ctx.fillStyle = "#eee9d8";
+  // 体本体（グラデーション）
+  const bodyGrad = ctx.createRadialGradient(-3 * sc, -12 * sc, 0, 0, -10 * sc, 15 * sc);
+  bodyGrad.addColorStop(0, "#ffffff");
+  bodyGrad.addColorStop(0.6, "#f5f2e8");
+  bodyGrad.addColorStop(1, "#e0dccf");
+  ctx.fillStyle = bodyGrad;
   ctx.beginPath();
   ctx.ellipse(0, -10 * sc, 14 * sc, 10 * sc, 0, 0, Math.PI * 2);
   ctx.fill();
 
-  // 毛のでこぼこ
-  ctx.fillStyle = "#ddd8c4";
-  for (const [ox, oy] of [[-8,-16],[0,-18],[8,-16],[-11,-10],[11,-10]]) {
+  // 羊毛のもこもこ表現（小さな円を追加）
+  ctx.fillStyle = "rgba(255, 255, 255, 0.5)";
+  for (const [ox, oy, r] of [
+    [-10, -15, 4], [-4, -18, 3.5], [3, -17, 4], [9, -14, 3.5],
+    [-8, -7, 3], [6, -7, 3.5], [0, -5, 3]
+  ]) {
     ctx.beginPath();
-    ctx.arc(ox * sc, oy * sc, 4 * sc, 0, Math.PI * 2);
-    ctx.fill();
-  }
-  ctx.fillStyle = "#eee9d8";
-  for (const [ox, oy] of [[-6,-17],[2,-19],[9,-15],[-10,-11],[10,-11]]) {
-    ctx.beginPath();
-    ctx.arc(ox * sc, oy * sc, 3 * sc, 0, Math.PI * 2);
+    ctx.arc(ox * sc, oy * sc, r * sc, 0, Math.PI * 2);
     ctx.fill();
   }
 
-  // 頭
+  // さらに細かいもこもこ
+  ctx.fillStyle = "rgba(240, 240, 240, 0.3)";
+  for (const [ox, oy, r] of [
+    [-12, -12, 2.5], [-6, -16, 2], [0, -19, 2], [5, -15, 2.5], [10, -11, 2]
+  ]) {
+    ctx.beginPath();
+    ctx.arc(ox * sc, oy * sc, r * sc, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // === 頭（より立体的） ===
+  const headX = 10 * sc;
+  const headY = -14 * sc;
+
+  // 頭の影側
   ctx.fillStyle = "#c8a882";
   ctx.beginPath();
-  ctx.ellipse(10 * sc, -14 * sc, 7 * sc, 6 * sc, 0.2, 0, Math.PI * 2);
+  ctx.ellipse(headX + 0.5 * sc, headY + 0.5 * sc, 7.5 * sc, 6.5 * sc, 0.2, 0, Math.PI * 2);
   ctx.fill();
 
-  // 目
+  // 頭本体（グラデーション）
+  const headGrad = ctx.createRadialGradient(
+    headX - 2 * sc, headY - 2 * sc, 0,
+    headX, headY, 7 * sc
+  );
+  headGrad.addColorStop(0, "#f5e6d3");
+  headGrad.addColorStop(1, "#d4b896");
+  ctx.fillStyle = headGrad;
+  ctx.beginPath();
+  ctx.ellipse(headX, headY, 7 * sc, 6 * sc, 0.2, 0, Math.PI * 2);
+  ctx.fill();
+
+  // === 耳（動く） ===
+  const earWiggle = moving ? Math.sin(now * 0.012 + p.phase) * 0.1 : 0;
+  
+  // 耳（ふわふわ）
+  ctx.save();
+  ctx.translate(headX - 3 * sc, headY - 4 * sc);
+  ctx.rotate(-0.5 + earWiggle);
+  ctx.fillStyle = "#d4b896";
+  ctx.beginPath();
+  ctx.ellipse(0, 0, 3 * sc, 2.5 * sc, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = "#e8d4c0";
+  ctx.beginPath();
+  ctx.ellipse(0, 0, 2 * sc, 1.8 * sc, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
+  // === 目（かわいく） ===
   ctx.fillStyle = "#2c2320";
   ctx.beginPath();
-  ctx.arc(14 * sc, -16 * sc, 1.5 * sc, 0, Math.PI * 2);
+  ctx.arc(headX + 4 * sc, headY - 2 * sc, 1.8 * sc, 0, Math.PI * 2);
   ctx.fill();
 
-  // 耳
-  ctx.fillStyle = "#e8a87c";
+  // 目のハイライト
+  ctx.fillStyle = "#fff";
   ctx.beginPath();
-  ctx.ellipse(8 * sc, -20 * sc, 3 * sc, 2 * sc, -0.5, 0, Math.PI * 2);
+  ctx.arc(headX + 3.5 * sc, headY - 2.5 * sc, 0.8 * sc, 0, Math.PI * 2);
   ctx.fill();
 
-  ctx.restore();
+  // === 鼻（小さく） ===
+  ctx.fillStyle = "#8b7355";
+  ctx.beginPath();
+  ctx.ellipse(headX + 6.5 * sc, headY, 1.5 * sc, 1 * sc, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.restore(); // bodyBounce用のtranslate解除
+  ctx.restore(); // translate(cx.x, cx.y)解除
 }
 
 function drawParticles() {
   for (const p of particles) {
     const c = toCanvas(p.x, p.y);
     ctx.save();
-    ctx.globalAlpha = p.life / p.maxLife;
-    ctx.fillStyle = p.color;
+    ctx.globalAlpha = (p.life / p.maxLife) * 0.9;
+    
+    // パーティクルのグラデーション
+    const grad = ctx.createRadialGradient(c.x, c.y, 0, c.x, c.y, scaleX(6));
+    grad.addColorStop(0, p.color);
+    grad.addColorStop(0.5, p.color + "aa");
+    grad.addColorStop(1, "transparent");
+    ctx.fillStyle = grad;
     ctx.beginPath();
-    ctx.arc(c.x, c.y, scaleX(4), 0, Math.PI * 2);
+    ctx.arc(c.x, c.y, scaleX(5), 0, Math.PI * 2);
     ctx.fill();
+    
+    // 中心のコア
+    ctx.fillStyle = "#fff";
+    ctx.beginPath();
+    ctx.arc(c.x, c.y, scaleX(2), 0, Math.PI * 2);
+    ctx.fill();
+    
     ctx.restore();
   }
 }
