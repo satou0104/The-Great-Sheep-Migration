@@ -691,18 +691,16 @@ function drawBackground(W, H, now) {
   const sunY = H * 0.15;
   const sunR = scaleX(60);
 
-  // 後光
+  // 後光（簡素化）
   ctx.save();
-  ctx.globalAlpha = 0.15;
-  for (let i = 0; i < 3; i++) {
-    const grad2 = ctx.createRadialGradient(sunX, sunY, 0, sunX, sunY, sunR * (3 + i));
-    grad2.addColorStop(0, "#ffd93d");
-    grad2.addColorStop(1, "transparent");
-    ctx.fillStyle = grad2;
-    ctx.beginPath();
-    ctx.arc(sunX, sunY, sunR * (3 + i), 0, Math.PI * 2);
-    ctx.fill();
-  }
+  ctx.globalAlpha = 0.2;
+  const sunGlow = ctx.createRadialGradient(sunX, sunY, 0, sunX, sunY, sunR * 4);
+  sunGlow.addColorStop(0, "#ffd93d");
+  sunGlow.addColorStop(1, "transparent");
+  ctx.fillStyle = sunGlow;
+  ctx.beginPath();
+  ctx.arc(sunX, sunY, sunR * 4, 0, Math.PI * 2);
+  ctx.fill();
   ctx.restore();
 
   // 太陽本体
@@ -711,8 +709,8 @@ function drawBackground(W, H, now) {
   sunGrad.addColorStop(0.6, "#ffd93d");
   sunGrad.addColorStop(1, "#ffb347");
   ctx.fillStyle = sunGrad;
-  ctx.shadowColor = "rgba(255, 217, 61, 0.8)";
-  ctx.shadowBlur = scaleX(40);
+  ctx.shadowColor = "rgba(255, 217, 61, 0.6)";
+  ctx.shadowBlur = scaleX(30);
   ctx.beginPath();
   ctx.arc(sunX, sunY, sunR, 0, Math.PI * 2);
   ctx.fill();
@@ -765,12 +763,12 @@ function drawBackground(W, H, now) {
   drawCloud(1320 - cloudParallax * 0.5, 80, 0.75, now);
   drawCloud(1580 - cloudParallax * 0.7, 65, 1.0, now);
 
-  // === キラキラパーティクル（空気感） ===
+  // === キラキラパーティクル（削減） ===
   ctx.save();
   ctx.globalAlpha = 0.4;
-  for (let i = 0; i < 15; i++) {
-    const px = ((i * 137 + now * 0.01) % (W * 1.2)) - W * 0.1;
-    const py = ((i * 213 + now * 0.005) % (H * 0.6));
+  for (let i = 0; i < 8; i++) {
+    const px = ((i * 200 + now * 0.01) % (W * 1.2)) - W * 0.1;
+    const py = ((i * 300 + now * 0.005) % (H * 0.6));
     const pulse = Math.sin(now * 0.003 + i) * 0.5 + 0.5;
     ctx.fillStyle = `rgba(255, 255, 255, ${pulse * 0.6})`;
     ctx.beginPath();
@@ -845,7 +843,7 @@ function drawCloud(lx, ly, sc, now) {
 function drawLava(W, H, now) {
   const lavaY = H * LAVA_Y_RATIO;
   
-  // === マグマ本体（より鮮やかなグラデーション） ===
+  // === マグマ本体（グラデーション） ===
   const lavaGrad = ctx.createLinearGradient(0, lavaY, 0, H);
   lavaGrad.addColorStop(0, "#ff6347");
   lavaGrad.addColorStop(0.3, "#ff4500");
@@ -854,11 +852,11 @@ function drawLava(W, H, now) {
   ctx.fillStyle = lavaGrad;
   ctx.fillRect(0, lavaY, W, H - lavaY);
 
-  // === 熱気の波紋（大きな波） ===
+  // === 熱気の波紋（削減） ===
   ctx.save();
-  ctx.globalAlpha = 0.4;
+  ctx.globalAlpha = 0.3;
   const bigWaveOffset = (now * 0.03) % scaleX(120);
-  for (let i = 0; i < 15; i++) {
+  for (let i = 0; i < 8; i++) {
     const wx = (i * scaleX(120) - bigWaveOffset + W * 2) % (W * 1.5);
     const wy = lavaY + scaleY(8 + Math.sin(now * 0.002 + i) * 6);
     const waveGrad = ctx.createRadialGradient(wx, wy, 0, wx, wy, scaleX(60));
@@ -872,9 +870,9 @@ function drawLava(W, H, now) {
   }
   ctx.restore();
 
-  // === 泡（動的） ===
+  // === 泡（削減） ===
   ctx.save();
-  for (let i = 0; i < 20; i++) {
+  for (let i = 0; i < 10; i++) {
     const bx = ((i * 97 + now * 0.05) % (W * 1.2));
     const by = lavaY + ((i * 53 + now * 0.03) % (H - lavaY - scaleY(30)));
     const br = scaleX(3 + (i % 3) * 2);
@@ -894,9 +892,9 @@ function drawLava(W, H, now) {
 
   // === 波（細かい） ===
   ctx.save();
-  ctx.globalAlpha = 0.6;
+  ctx.globalAlpha = 0.5;
   const waveOffset = (now * 0.05) % scaleX(60);
-  for (let i = 0; i < 30; i++) {
+  for (let i = 0; i < 20; i++) {
     const wx = (i * scaleX(60) - waveOffset + W * 2) % W;
     const wy = lavaY + scaleY(4 + (i % 3) * 10);
     ctx.fillStyle = i % 2 ? "#ff7722" : "#ffaa44";
@@ -906,29 +904,13 @@ function drawLava(W, H, now) {
   }
   ctx.restore();
 
-  // === 境界グロー（強化） ===
+  // === 境界グロー ===
   const glowGrad = ctx.createLinearGradient(0, lavaY - scaleY(20), 0, lavaY + scaleY(8));
   glowGrad.addColorStop(0, "rgba(255,100,0,0)");
-  glowGrad.addColorStop(0.5, "rgba(255,100,0,0.6)");
-  glowGrad.addColorStop(1, "rgba(255,100,0,0.3)");
+  glowGrad.addColorStop(0.5, "rgba(255,100,0,0.5)");
+  glowGrad.addColorStop(1, "rgba(255,100,0,0.2)");
   ctx.fillStyle = glowGrad;
   ctx.fillRect(0, lavaY - scaleY(20), W, scaleY(28));
-
-  // === 飛沫パーティクル ===
-  ctx.save();
-  for (let i = 0; i < 12; i++) {
-    const px = ((i * 127 + now * 0.08) % (W * 1.1));
-    const jumpHeight = Math.abs(Math.sin(now * 0.006 + i * 0.5)) * scaleY(30);
-    const py = lavaY - jumpHeight;
-    const pr = scaleX(2 + (i % 2));
-    
-    ctx.globalAlpha = (1 - jumpHeight / scaleY(30)) * 0.7;
-    ctx.fillStyle = "#ff6347";
-    ctx.beginPath();
-    ctx.arc(px, py, pr, 0, Math.PI * 2);
-    ctx.fill();
-  }
-  ctx.restore();
 }
 
 function drawGround() {
@@ -938,7 +920,7 @@ function drawGround() {
     const bx = scaleX(x1), by = scaleY(y1);
     const H  = canvas.height;
 
-    // === 地面の塗り（より深いグラデーション） ===
+    // === 地面の塗り（グラデーション） ===
     ctx.beginPath();
     ctx.moveTo(ax, ay);
     ctx.lineTo(bx, by);
@@ -952,21 +934,6 @@ function drawGround() {
     grad.addColorStop(1, "#2a4d35");
     ctx.fillStyle = grad;
     ctx.fill();
-
-    // === 土の質感（固定ノイズ） ===
-    ctx.save();
-    ctx.globalAlpha = 0.15;
-    const noiseCount = 50;
-    for (let i = 0; i < noiseCount; i++) {
-      const seed = (stageIdx * 1000 + seg[0] * 10 + i);
-      const tx = (seed * 137) % 1000 / 1000;
-      const ty = (seed * 213) % 1000 / 1000;
-      const rx = ax + (bx - ax) * tx;
-      const ry = ay + scaleY(40) * ty;
-      ctx.fillStyle = (seed % 2 === 0) ? "#2a3a28" : "#3a4a38";
-      ctx.fillRect(rx, ry, scaleX(2), scaleY(2));
-    }
-    ctx.restore();
 
     // === 草の縁（豊か） ===
     ctx.save();
@@ -996,61 +963,6 @@ function drawGround() {
     ctx.strokeStyle = "#a0e0a8";
     ctx.stroke();
 
-    ctx.restore();
-
-    // === 草の芽（固定位置） ===
-    ctx.save();
-    const grassCount = Math.floor((x1 - x0) / 80);
-    for (let i = 0; i < grassCount; i++) {
-      const t = (i + 0.5) / grassCount;
-      const gx = scaleX(x0 + (x1 - x0) * t);
-      const gy = scaleY(y0 + (y1 - y0) * t);
-      
-      ctx.strokeStyle = "#6abf7b";
-      ctx.lineWidth = scaleX(1.5);
-      ctx.beginPath();
-      ctx.moveTo(gx, gy);
-      ctx.lineTo(gx - scaleX(2), gy - scaleY(8));
-      ctx.stroke();
-      
-      ctx.beginPath();
-      ctx.moveTo(gx, gy);
-      ctx.lineTo(gx + scaleX(2), gy - scaleY(6));
-      ctx.stroke();
-    }
-    ctx.restore();
-
-    // === 岩（固定位置） ===
-    ctx.save();
-    const rockCount = Math.floor((x1 - x0) / 300);
-    for (let i = 0; i < rockCount; i++) {
-      const t = (i + 0.3) / rockCount;
-      const rx = scaleX(x0 + (x1 - x0) * t);
-      const ry = scaleY(y0 + (y1 - y0) * t) + scaleY(8);
-      
-      // 固定サイズ（ステージインデックスベース）
-      const seed = stageIdx * 100 + i;
-      const rw = scaleX(8 + (seed % 4) * 1.5);
-      const rh = scaleY(6 + (seed % 3) * 1.5);
-      
-      // 岩の影
-      ctx.fillStyle = "rgba(0,0,0,0.3)";
-      ctx.beginPath();
-      ctx.ellipse(rx, ry + rh * 0.6, rw * 0.6, rh * 0.3, 0, 0, Math.PI * 2);
-      ctx.fill();
-      
-      // 岩本体
-      ctx.fillStyle = "#5a5a5a";
-      ctx.beginPath();
-      ctx.ellipse(rx, ry, rw, rh, 0, 0, Math.PI * 2);
-      ctx.fill();
-      
-      // 岩のハイライト
-      ctx.fillStyle = "#8a8a8a";
-      ctx.beginPath();
-      ctx.ellipse(rx - rw * 0.2, ry - rh * 0.2, rw * 0.4, rh * 0.3, 0, 0, Math.PI * 2);
-      ctx.fill();
-    }
     ctx.restore();
   }
 }
