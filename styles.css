@@ -5,6 +5,17 @@
   font-synthesis: none;
 }
 
+* {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+html {
+  overflow-x: hidden;
+  width: 100%;
+}
+
 .overlay-screen[hidden] { display: none; }
 
 .overlay-screen > p:not(.overlay-kicker) {
@@ -111,6 +122,7 @@ body {
     linear-gradient(rgba(128, 159, 157, 0.035) 1px, transparent 1px),
     linear-gradient(90deg, rgba(128, 159, 157, 0.035) 1px, transparent 1px);
   background-size: 16px 16px;
+  overflow-x: hidden;
 }
 
 button { font: inherit; }
@@ -299,6 +311,9 @@ canvas {
   width: 100%;
   height: 100%;
   touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
   image-rendering: pixelated;
 }
 
@@ -436,8 +451,8 @@ canvas {
 }
 
 @media (max-width: 600px) {
-  .app { width: calc(100% - 20px); padding-top: 15px; }
-  .play-area { border-radius: 0; }
+  .app { width: 100%; padding-top: 8px; padding-bottom: 12px; }
+  .play-area { border-width: 1px; box-shadow: 3px 3px 0 #0b1119; }
   .scene-top { flex-wrap: wrap; min-height: 0; gap: 6px; padding: 8px 10px; }
   .ink-meter { flex: 1 1 100%; gap: 8px; font-size: 11px; }
   .ink-meter progress { width: auto; height: 12px; }
