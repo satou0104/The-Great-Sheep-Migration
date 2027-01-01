@@ -44,25 +44,7 @@ const DOOR_X = 820;
 const DOOR_ENTRY_X = 800;
 const ENTRY_DURATION = 620;
 const PIXEL_SIZE = 2;
-
-// Canvas初期化とリサイズ対応
-function initCanvas() {
-  // 内部解像度は固定（900x560）
-  canvas.width = WIDTH * PIXEL_SIZE;
-  canvas.height = HEIGHT * PIXEL_SIZE;
-  
-  ctx.scale(1 / PIXEL_SIZE, 1 / PIXEL_SIZE);
-  ctx.imageSmoothingEnabled = false;
-}
-
-// リサイズ時の再描画
-window.addEventListener('resize', () => {
-  if (playing) {
-    draw(gameTime);
-  }
-});
-
-initCanvas();
+const stages = [
   {
     title: "はじめの谷", theme: "SLOPE", left: 352, right: 592,
     ground: [
@@ -122,6 +104,9 @@ const savedUnlockedStage = Number(localStorage.getItem("bridgeRescueHighestStage
 let highestUnlockedStage = Number.isInteger(savedUnlockedStage)
   ? Math.min(stages.length, Math.max(1, savedUnlockedStage))
   : 1;
+
+ctx.scale(1 / PIXEL_SIZE, 1 / PIXEL_SIZE);
+ctx.imageSmoothingEnabled = false;
 
 let stageIndex = 0;
 let playing = false;
