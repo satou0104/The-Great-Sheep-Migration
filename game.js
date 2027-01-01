@@ -344,47 +344,83 @@ function polyLen(pts) {
 }
 
 // ===== ポインターイベント =====
+let pointerStartX = 0;
+let pointerStartY = 0;
+let isHorizontalScroll = false;
+
 function onPointerDown(e) {
   if (phase !== "game" || running) return;
   if (e.button !== undefined && e.button !== 0) return;
-  e.preventDefault();
+
+  pointerStartX = e.clientX;
+  pointerStartY = e.clientY;
+  isHorizontalScroll = false;
 
   const pt = toLogical(e.clientX, e.clientY);
   const lavaY = LH * LAVA_Y_RATIO;
 
   // 描画可能エリア判定（マグマより上かつ画面内）
-  if (pt.y >= lavaY || pt.y < 0 || pt.x < 0 || pt.x > LW) return;
+  if (pt.y >= lavaY || pt.y < 0 || pt.x < 0 || pt.x > LW) {
+    // 描画不可エリアではスクロールを許可
+    return;
+  }
   if (inkUsed >= inkBudget) {
     updateStatus("資源切れ！↺でやり直すと回復します");
     return;
   }
 
+  // ここでは preventDefault しない（スクロール判定のため）
   isDrawing = true;
   drawPts = [pt];
-  canvas.setPointerCapture(e.pointerId);
 }
 
 function onPointerMove(e) {
   if (!isDrawing) return;
-  e.preventDefault();
-  const pt = toLogical(e.clientX, e.clientY);
 
+  // 移動距離を計算
+  const dx = Math.abs(e.clientX - pointerStartX);
+  const dy = Math.abs(e.clientY - pointerStartY);
+
+  // 横移動が縦移動より大きい場合はスクロールと判定
+  if (!isHorizontalScroll && dx > dy && dx > 10) {
+    isHorizontalScroll = true;
+    isDrawing = false;
+    drawPts = [];
+    return;
+  }
+
+  // 明確に縦移動または短距離なら描画モード
+  if (!isHorizontalScroll && (dy > 5 || drawPts.length > 1)) {
+    e.preventDefault(); // 描画が確定したらスクロールを防止
+    canvas.setPointerCapture(e.pointerId);
+  } else if (isHorizontalScroll) {
+    return; // スクロールモードでは何もしない
+  }
+
+  const pt = toLogical(e.clientX, e.clientY);
   const prev = drawPts[drawPts.length - 1];
-  const dx = pt.x - prev.x, dy = pt.y - prev.y;
-  const dist = Math.hypot(dx, dy);
+  const pdx = pt.x - prev.x, pdy = pt.y - prev.y;
+  const dist = Math.hypot(pdx, pdy);
   if (dist < 3) return;
 
   const remaining = inkBudget - inkUsed - polyLen(drawPts);
   if (remaining <= 0) { isDrawing = false; return; }
 
   const frac = Math.min(1, remaining / dist);
-  drawPts.push({ x: prev.x + dx * frac, y: prev.y + dy * frac });
+  drawPts.push({ x: prev.x + pdx * frac, y: prev.y + pdy * frac });
   updateInkBar();
 }
 
 function onPointerUp(e) {
+  if (isHorizontalScroll) {
+    isHorizontalScroll = false;
+    isDrawing = false;
+    drawPts = [];
+    return;
+  }
+
   if (!isDrawing) return;
-  e.preventDefault();
+  
   isDrawing = false;
   if (canvas.hasPointerCapture(e.pointerId)) canvas.releasePointerCapture(e.pointerId);
 

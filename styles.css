@@ -349,7 +349,7 @@ html, body {
 #gameCanvas {
   display: block;
   height: 100%;
-  touch-action: pan-x pan-y;
+  touch-action: pan-x;
   cursor: crosshair;
   image-rendering: pixelated;
   flex-shrink: 0;
