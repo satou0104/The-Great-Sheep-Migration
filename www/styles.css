@@ -266,6 +266,14 @@ html, body {
   padding: 0;
 }
 
+#screen-game .game-canvas-container {
+  flex: 1;
+  overflow-x: auto;
+  overflow-y: hidden;
+  -webkit-overflow-scrolling: touch;
+  position: relative;
+}
+
 .game-header {
   flex-shrink: 0;
   display: flex;
@@ -340,8 +348,9 @@ html, body {
   flex: 1;
   display: block;
   width: 100%;
+  min-width: 100%;
   min-height: 0;
-  touch-action: none;
+  touch-action: pan-x pan-y;
   cursor: crosshair;
   image-rendering: pixelated;
 }

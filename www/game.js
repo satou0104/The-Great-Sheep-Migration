@@ -14,64 +14,64 @@ const FAST_SPEED    = 2.0;
 const INK_RATIO     = 1.6;  // (GAP幅) × この倍率 = インク上限
 
 // ===== ステージデータ =====
-// ground: [x0, x1, y0, y1] — 論理座標(0〜900 x 0〜560)
+// ground: [x0, x1, y0, y1] — 論理座標(0〜1800 x 0〜560)
 const STAGES = [
   {
     title: "はじめの谷",  theme: "VALLEY",
-    ground: [[0,260,178,376],[595,900,400,400]],
-    gap: [260, 595]
+    ground: [[0,380,178,376],[990,1800,400,400]],
+    gap: [380, 990]
   },
   {
     title: "くだり坂",    theme: "SLOPE",
-    ground: [[0,80,220,220],[80,330,220,376],[575,900,400,400]],
-    gap: [330, 575]
+    ground: [[0,120,220,220],[120,480,220,376],[950,1800,400,400]],
+    gap: [480, 950]
   },
   {
     title: "ふたつの穴",  theme: "2 HOLES",
-    ground: [[0,280,400,400],[340,460,400,400],[520,900,400,400]],
-    gap: [280, 520]
+    ground: [[0,420,400,400],[560,820,400,400],[960,1800,400,400]],
+    gap: [420, 960]
   },
   {
     title: "三連の谷",    theme: "3 HOLES",
-    ground: [[0,260,400,400],[310,380,400,400],[430,500,400,400],[555,900,400,400]],
-    gap: [260, 555]
+    ground: [[0,380,400,400],[480,600,400,400],[700,850,400,400],[950,1800,400,400]],
+    gap: [380, 950]
   },
   {
     title: "段々くだり",  theme: "STEPS",
-    ground: [[0,290,340,340],[355,445,358,358],[505,600,376,376],[660,900,400,400]],
-    gap: [290, 660]
+    ground: [[0,420,340,340],[520,720,358,358],[860,1040,376,376],[1140,1800,400,400]],
+    gap: [420, 1140]
   },
   {
     title: "浮島",        theme: "ISLAND",
-    ground: [[0,280,400,400],[355,455,376,376],[525,900,400,400]],
-    gap: [280, 525]
+    ground: [[0,410,400,400],[580,780,376,376],[920,1800,400,400]],
+    gap: [410, 920]
   },
   {
     title: "うねる道",    theme: "ROLLING",
-    ground: [[0,310,390,340],[570,780,340,400],[780,900,400,400]],
-    gap: [310, 570]
+    ground: [[0,460,390,340],[940,1380,340,400],[1380,1800,400,400]],
+    gap: [460, 940]
   },
   {
     title: "高台から",    theme: "CLIFF",
-    ground: [[0,280,330,330],[530,660,362,362],[660,780,362,400],[780,900,400,400]],
-    gap: [280, 530]
+    ground: [[0,410,330,330],[880,1180,362,362],[1180,1420,362,400],[1420,1800,400,400]],
+    gap: [410, 880]
   },
   {
     title: "谷と小島",    theme: "COMBO",
-    ground: [[0,255,348,368],[312,385,368,368],[445,508,383,383],[568,648,383,400],[648,900,400,400]],
-    gap: [255, 648]
+    ground: [[0,380,348,368],[490,620,368,368],[750,870,383,383],[950,1140,383,400],[1140,1800,400,400]],
+    gap: [380, 1140]
   },
   {
     title: "ゴツゴツ道",  theme: "GAUNTLET",
-    ground: [[0,245,328,348],[298,362,362,362],[412,468,378,378],[518,568,394,394],[620,900,400,400]],
-    gap: [245, 620]
+    ground: [[0,360,328,348],[460,580,362,362],[680,800,378,378],[880,990,394,394],[1080,1800,400,400]],
+    gap: [360, 1080]
   }
 ];
 
 // ===== 論理座標系 =====
-const LW = 900, LH = 560; // 論理幅・高さ
-const DOOR_X     = 845;
-const DOOR_ENTER = 820;
+const LW = 1800, LH = 560; // 論理幅・高さ（横幅2倍）
+const DOOR_X     = 1700;
+const DOOR_ENTER = 1650;
 const GROUND_Y   = 400;
 
 // ===== 状態 =====
@@ -140,9 +140,18 @@ function init() {
 function $(id) { return document.getElementById(id); }
 
 function resizeCanvas() {
-  const rect = canvas.getBoundingClientRect();
-  canvas.width  = Math.round(rect.width  * devicePixelRatio);
+  const container = canvas.parentElement;
+  const rect = container.getBoundingClientRect();
+  
+  // 横幅はワイド画面に対応（論理幅1800に対して十分な表示幅を確保）
+  const minWidth = Math.max(rect.width, rect.height * (LW / LH));
+  
+  canvas.width  = Math.round(minWidth * devicePixelRatio);
   canvas.height = Math.round(rect.height * devicePixelRatio);
+  
+  canvas.style.width  = minWidth + "px";
+  canvas.style.height = rect.height + "px";
+  
   scale = (canvas.width / LW);
   if (phase === "game") drawFrame(lastFrame || performance.now());
 }
@@ -636,27 +645,60 @@ function drawBackground(W, H, now) {
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, W, H * 0.72);
 
-  // 雲
-  drawCloud(120, 80, 0.9, now);
-  drawCloud(500, 55, 0.65, now);
-  drawCloud(780, 95, 0.75, now);
+  // 雲（ワイド画面用に配置追加）
+  drawCloud(180, 70, 1.1, now);
+  drawCloud(520, 90, 0.85, now);
+  drawCloud(950, 55, 0.95, now);
+  drawCloud(1320, 80, 0.75, now);
+  drawCloud(1580, 65, 1.0, now);
 }
 
 function drawCloud(lx, ly, sc, now) {
-  const cx = scaleX(lx + Math.sin(now * 0.0003) * 8);
+  const cx = scaleX(lx + Math.sin(now * 0.0003) * 12);
   const cy = scaleY(ly);
-  const r  = scaleX(28 * sc);
+  const r  = scaleX(45 * sc);
+
   ctx.save();
-  ctx.globalAlpha = 0.18;
-  ctx.fillStyle = "#c8e6ff";
+  ctx.globalAlpha = 0.3;
+
+  // 雲の影
+  ctx.fillStyle = "#a8c0d0";
   for (const [ox, oy, rr] of [
-    [0, 0, r], [-r * 0.7, r * 0.3, r * 0.7], [r * 0.7, r * 0.3, r * 0.7],
-    [-r * 0.35, r * 0.55, r * 0.55], [r * 0.35, r * 0.55, r * 0.55]
+    [0, 0, r], 
+    [-r * 0.75, r * 0.35, r * 0.75], 
+    [r * 0.75, r * 0.35, r * 0.75],
+    [-r * 0.4, r * 0.6, r * 0.6], 
+    [r * 0.4, r * 0.6, r * 0.6],
+    [0, r * 0.75, r * 0.5]
+  ]) {
+    ctx.beginPath();
+    ctx.arc(cx + ox, cy + oy + scaleY(6), rr, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // 雲本体
+  ctx.globalAlpha = 0.5;
+  ctx.fillStyle = "#e8f4f8";
+  for (const [ox, oy, rr] of [
+    [0, 0, r], 
+    [-r * 0.75, r * 0.35, r * 0.75], 
+    [r * 0.75, r * 0.35, r * 0.75],
+    [-r * 0.4, r * 0.6, r * 0.6], 
+    [r * 0.4, r * 0.6, r * 0.6],
+    [0, r * 0.75, r * 0.5]
   ]) {
     ctx.beginPath();
     ctx.arc(cx + ox, cy + oy, rr, 0, Math.PI * 2);
     ctx.fill();
   }
+
+  // ハイライト
+  ctx.globalAlpha = 0.35;
+  ctx.fillStyle = "#fff";
+  ctx.beginPath();
+  ctx.arc(cx - r * 0.3, cy - r * 0.3, r * 0.4, 0, Math.PI * 2);
+  ctx.fill();
+
   ctx.restore();
 }
 
@@ -731,39 +773,199 @@ function drawGround() {
 function drawGoal() {
   const cx = scaleX(DOOR_X);
   const cy = scaleY(GROUND_Y);
-  const w  = scaleX(44);
-  const h  = scaleY(50);
+  const w  = scaleX(120);  // 幅3倍
+  const h  = scaleY(140);  // 高さ3倍弱
+
+  // 影
+  ctx.save();
+  ctx.globalAlpha = 0.25;
+  ctx.fillStyle = "#000";
+  ctx.beginPath();
+  ctx.ellipse(cx, cy + scaleY(8), w * 0.6, scaleY(12), 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
+  // === 石壁（基礎） ===
+  ctx.fillStyle = "#4a4a4a";
+  ctx.fillRect(cx - w / 2, cy - h * 0.35, w, h * 0.35);
+  // 石のブロック模様
+  ctx.strokeStyle = "#3a3a3a";
+  ctx.lineWidth = scaleX(1.5);
+  for (let yy = 0; yy < 6; yy++) {
+    const offset = (yy % 2) * scaleX(20);
+    for (let xx = 0; xx < 6; xx++) {
+      const bx = cx - w / 2 + offset + xx * scaleX(22);
+      const by = cy - h * 0.35 + yy * scaleY(8);
+      ctx.strokeRect(bx, by, scaleX(22), scaleY(8));
+    }
+  }
+
+  // === 木造部分（上部） ===
+  const woodY = cy - h * 0.35;
+  ctx.fillStyle = "#8b6f47";
+  ctx.fillRect(cx - w / 2, woodY - h * 0.65, w, h * 0.65);
+
+  // 横板の模様
+  ctx.strokeStyle = "#6d5739";
+  ctx.lineWidth = scaleX(2);
+  for (let i = 0; i < 12; i++) {
+    const yy = woodY - h * 0.65 + i * scaleY(8);
+    ctx.beginPath();
+    ctx.moveTo(cx - w / 2, yy);
+    ctx.lineTo(cx + w / 2, yy);
+    ctx.stroke();
+  }
+
+  // === 扉 ===
+  const doorW = scaleX(40);
+  const doorH = scaleY(70);
+  const doorX = cx;
+  const doorY = cy - doorH;
 
   // 扉枠
-  ctx.fillStyle = "#4a3728";
-  ctx.fillRect(cx - w / 2, cy - h, w, h);
+  ctx.fillStyle = "#3a2f26";
+  ctx.fillRect(doorX - doorW / 2 - scaleX(3), doorY, doorW + scaleX(6), doorH);
 
-  // 扉
-  ctx.fillStyle = "#c8935a";
-  ctx.fillRect(cx - w / 2 + scaleX(4), cy - h + scaleY(4), w - scaleX(8), h - scaleY(4));
+  // 扉本体
+  const doorGrad = ctx.createLinearGradient(doorX - doorW / 2, doorY, doorX + doorW / 2, doorY);
+  doorGrad.addColorStop(0, "#c4935a");
+  doorGrad.addColorStop(0.5, "#d4a56b");
+  doorGrad.addColorStop(1, "#c4935a");
+  ctx.fillStyle = doorGrad;
+  ctx.fillRect(doorX - doorW / 2, doorY, doorW, doorH);
 
-  // 扉の溝
-  ctx.fillStyle = "#a07040";
-  ctx.fillRect(cx - scaleX(2), cy - h + scaleY(8), scaleX(4), h - scaleY(18));
+  // 扉の板目
+  ctx.strokeStyle = "#a07845";
+  ctx.lineWidth = scaleX(3);
+  for (let i = 0; i < 5; i++) {
+    const px = doorX - doorW / 2 + i * scaleX(10);
+    ctx.beginPath();
+    ctx.moveTo(px, doorY);
+    ctx.lineTo(px, doorY + doorH);
+    ctx.stroke();
+  }
 
   // 取っ手
   ctx.fillStyle = "#ffe066";
   ctx.beginPath();
-  ctx.arc(cx + scaleX(8), cy - scaleY(20), scaleX(3), 0, Math.PI * 2);
+  ctx.arc(doorX + scaleX(12), doorY + doorH / 2, scaleX(4), 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = "#d4a400";
+  ctx.lineWidth = scaleX(1.5);
+  ctx.stroke();
+
+  // === 窓（2つ） ===
+  for (const ox of [-25, 25]) {
+    const wx = cx + scaleX(ox);
+    const wy = woodY - h * 0.45;
+    const ww = scaleX(20);
+    const wh = scaleY(24);
+
+    // 窓枠
+    ctx.fillStyle = "#3a2f26";
+    ctx.fillRect(wx - ww / 2 - scaleX(2), wy - scaleY(2), ww + scaleX(4), wh + scaleY(4));
+
+    // ガラス
+    const glassGrad = ctx.createRadialGradient(wx, wy + wh / 2, 0, wx, wy + wh / 2, ww / 2);
+    glassGrad.addColorStop(0, "#a8d8ea");
+    glassGrad.addColorStop(1, "#79a8c0");
+    ctx.fillStyle = glassGrad;
+    ctx.fillRect(wx - ww / 2, wy, ww, wh);
+
+    // 窓の十字
+    ctx.strokeStyle = "#3a2f26";
+    ctx.lineWidth = scaleX(2);
+    ctx.beginPath();
+    ctx.moveTo(wx - ww / 2, wy + wh / 2);
+    ctx.lineTo(wx + ww / 2, wy + wh / 2);
+    ctx.moveTo(wx, wy);
+    ctx.lineTo(wx, wy + wh);
+    ctx.stroke();
+
+    // 光の反射
+    ctx.save();
+    ctx.globalAlpha = 0.35;
+    ctx.fillStyle = "#fff";
+    ctx.fillRect(wx - ww / 2 + scaleX(2), wy + scaleY(2), scaleX(6), scaleY(6));
+    ctx.restore();
+  }
+
+  // === 屋根 ===
+  const roofY = woodY - h * 0.65;
+  const roofH = scaleY(45);
+
+  // 屋根の影
+  ctx.fillStyle = "rgba(0,0,0,0.3)";
+  ctx.beginPath();
+  ctx.moveTo(cx, roofY - roofH);
+  ctx.lineTo(cx + w * 0.65, roofY);
+  ctx.lineTo(cx - w * 0.65, roofY);
+  ctx.closePath();
   ctx.fill();
 
-  // 屋根
-  ctx.fillStyle = "#8b6914";
-  ctx.fillRect(cx - w / 2 - scaleX(4), cy - h - scaleY(6), w + scaleX(8), scaleY(7));
-  ctx.fillRect(cx - w / 2 - scaleX(2), cy - h - scaleY(12), w + scaleX(4), scaleY(7));
-  ctx.fillRect(cx - w / 2 + scaleX(2), cy - h - scaleY(18), w - scaleX(4), scaleY(7));
+  // 屋根本体（赤茶色）
+  const roofGrad = ctx.createLinearGradient(cx, roofY - roofH, cx, roofY);
+  roofGrad.addColorStop(0, "#a84532");
+  roofGrad.addColorStop(1, "#8b3526");
+  ctx.fillStyle = roofGrad;
+  ctx.beginPath();
+  ctx.moveTo(cx, roofY - roofH);
+  ctx.lineTo(cx + w * 0.6, roofY);
+  ctx.lineTo(cx - w * 0.6, roofY);
+  ctx.closePath();
+  ctx.fill();
 
-  // GOALテキスト
-  const fsize = Math.max(10, scaleX(11));
-  ctx.font = `bold ${fsize}px "Courier New", monospace`;
+  // 屋根の瓦模様
+  ctx.strokeStyle = "#7a2b1e";
+  ctx.lineWidth = scaleX(1.5);
+  for (let i = 0; i < 8; i++) {
+    const yy = roofY - roofH + i * scaleY(6);
+    const ww = (w * 0.6) * (1 - i / 8);
+    ctx.beginPath();
+    ctx.moveTo(cx - ww, yy);
+    ctx.lineTo(cx + ww, yy);
+    ctx.stroke();
+  }
+
+  // 煙突
+  const chimW = scaleX(14);
+  const chimH = scaleY(35);
+  const chimX = cx - w * 0.3;
+  const chimY = roofY - roofH * 0.6;
+  ctx.fillStyle = "#4a3a32";
+  ctx.fillRect(chimX - chimW / 2, chimY - chimH, chimW, chimH);
+  ctx.strokeStyle = "#2a1a12";
+  ctx.lineWidth = scaleX(1);
+  ctx.strokeRect(chimX - chimW / 2, chimY - chimH, chimW, chimH);
+  // 煙突の口
+  ctx.fillStyle = "#2a1a12";
+  ctx.fillRect(chimX - chimW / 2 - scaleX(2), chimY - chimH, chimW + scaleX(4), scaleY(4));
+
+  // 煙
+  ctx.save();
+  ctx.globalAlpha = 0.25;
+  ctx.fillStyle = "#c8c8c8";
+  for (let i = 0; i < 3; i++) {
+    ctx.beginPath();
+    ctx.arc(
+      chimX + scaleX((i - 1) * 6), 
+      chimY - chimH - scaleY(8 + i * 10),
+      scaleX(6 + i * 3), 
+      0, Math.PI * 2
+    );
+    ctx.fill();
+  }
+  ctx.restore();
+
+  // === GOALテキスト ===
+  const fsize = Math.max(18, scaleX(24));
+  ctx.font = `900 ${fsize}px "Arial Black", "Courier New", sans-serif`;
   ctx.fillStyle = "#ffe066";
+  ctx.strokeStyle = "#2a1a12";
+  ctx.lineWidth = scaleX(3);
   ctx.textAlign = "center";
-  ctx.fillText("GOAL", cx, cy - h - scaleY(22));
+  ctx.strokeText("GOAL", cx, roofY - roofH - scaleY(12));
+  ctx.fillText("GOAL", cx, roofY - roofH - scaleY(12));
 }
 
 function drawBridge(pts, alpha) {
